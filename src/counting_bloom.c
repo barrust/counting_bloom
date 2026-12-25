@@ -30,7 +30,8 @@ static const double LOG_TWO_SQUARED = 0.4804530139182;
 *******************************************************************************/
 static uint64_t* __default_hash(int num_hashes, const char* str);
 static uint64_t __fnv_1a(const char* key, int seed);
-static void __calculate_optimal_hashes(CountingBloom* cb);
+static void __reset(CountingBloom* cb);
+static int __calculate_optimal_hashes(CountingBloom* cb);
 static void __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk);
 static void __read_from_file(CountingBloom* cb, FILE* fp, short on_disk, const char* filename);
 static void __get_additional_stats(const CountingBloom* cb, uint64_t* largest, uint64_t* largest_index,uint64_t* els_added, float *fullness);
@@ -41,7 +42,8 @@ static void __update_elements_added_on_disk(CountingBloom* cb);
 ***		PUBLIC FUNCTION DECLARATIONS
 *******************************************************************************/
 int counting_bloom_init_alt(CountingBloom* cb, uint64_t estimated_elements, float false_positive_rate, CountBloomHashFunction hash_function) {
-    if(estimated_elements == 0 || estimated_elements > UINT64_MAX) {
+    __reset(cb);  // a failed init leaves a filter that counting_bloom_destroy can take
+    if (estimated_elements == 0) {
         return COUNTING_BLOOM_FAILURE;
     }
     if (false_positive_rate <= 0.0 || false_positive_rate >= 1.0 ) {
@@ -49,11 +51,16 @@ int counting_bloom_init_alt(CountingBloom* cb, uint64_t estimated_elements, floa
     }
     cb->estimated_elements = estimated_elements;
     cb->false_positive_probability = false_positive_rate;
-    __calculate_optimal_hashes(cb);
-    if (cb->number_hashes == 0) {  // a false positive rate above about 0.7; every check would succeed
+    if (__calculate_optimal_hashes(cb) != COUNTING_BLOOM_SUCCESS) {  // 0 hashes or too many bits
+        return COUNTING_BLOOM_FAILURE;
+    }
+    if (cb->number_bits > SIZE_MAX / sizeof(uint32_t)) {  // calloc takes a size_t (32 bits on some platforms)
         return COUNTING_BLOOM_FAILURE;
     }
     cb->bloom = (uint32_t*)calloc(cb->number_bits, sizeof(uint32_t));
+    if (cb->bloom == NULL) {
+        return COUNTING_BLOOM_FAILURE;
+    }
     cb->elements_added = 0;
     cb->__is_on_disk = 0;
     cb->hash_function = (hash_function == NULL) ? __default_hash : hash_function;
@@ -62,7 +69,8 @@ int counting_bloom_init_alt(CountingBloom* cb, uint64_t estimated_elements, floa
 
 
 int counting_bloom_init_on_disk_alt(CountingBloom* cb, uint64_t estimated_elements, float false_positive_rate, const char* filepath, CountBloomHashFunction hash_function){
-    if(estimated_elements == 0 || estimated_elements > UINT64_MAX) {
+    __reset(cb);  // a failed init leaves a filter that counting_bloom_destroy can take
+    if (estimated_elements == 0) {
         return COUNTING_BLOOM_FAILURE;
     }
     if (false_positive_rate <= 0.0 || false_positive_rate >= 1.0 ) {
@@ -70,12 +78,11 @@ int counting_bloom_init_on_disk_alt(CountingBloom* cb, uint64_t estimated_elemen
     }
     cb->estimated_elements = estimated_elements;
     cb->false_positive_probability = false_positive_rate;
-    __calculate_optimal_hashes(cb);
-    if (cb->number_hashes == 0) {  // a false positive rate above about 0.7; every check would succeed
+    if (__calculate_optimal_hashes(cb) != COUNTING_BLOOM_SUCCESS) {  // 0 hashes or too many bits
         return COUNTING_BLOOM_FAILURE;
     }
     cb->elements_added = 0;
-    cb->__is_on_disk = 1;
+    // __is_on_disk is set once the file is mapped; until then destroy has no file to close
     cb->hash_function = (hash_function == NULL) ? __default_hash : hash_function;
 
     FILE* fp;
@@ -342,15 +349,34 @@ uint64_t counting_bloom_export_size(const CountingBloom* cb) {
 /*******************************************************************************
 ***		PRIVATE FUNCTIONS
 *******************************************************************************/
-static void __calculate_optimal_hashes(CountingBloom* cb) {
+/*  Size the filter from the estimated elements and false positive rate.
+    NOTE: the arithmetic must stay as it is: exported files (also read and
+    written by pyprobables) are only compatible if every version computes the
+    same number of bits and hashes. Returns COUNTING_BLOOM_FAILURE for 0 hashes
+    (a false positive rate above about 0.7, where every check would succeed) or
+    a bit count that doesn't fit in 64 bits. */
+static int __calculate_optimal_hashes(CountingBloom* cb) {
     // calc optimized values
-    long n = cb->estimated_elements;
+    double n = (double)cb->estimated_elements;  // was a long: the same value for every estimate up to LONG_MAX
     float p = cb->false_positive_probability;
-    uint64_t m = ceil((-n * log(p)) / LOG_TWO_SQUARED);  // AKA pow(log(2), 2);
-    unsigned int k = round(log(2.0) * m / n);
+    double bits = ceil((-n * log(p)) / LOG_TWO_SQUARED);  // AKA pow(log(2), 2);
+    if (!(bits >= 1.0 && bits < 18446744073709551616.0)) {  // 2^64; also rejects NaN
+        return COUNTING_BLOOM_FAILURE;
+    }
+    uint64_t m = (uint64_t)bits;
+    double hashes = round(log(2.0) * m / n);
+    if (!(hashes >= 1.0 && hashes <= 4294967295.0)) {  // at least 1, and fits an unsigned int
+        return COUNTING_BLOOM_FAILURE;
+    }
     // set paramenters
-    cb->number_hashes = k; // should check to make sure it is at least 1...
+    cb->number_hashes = (unsigned int)hashes;
     cb->number_bits = m;
+    return COUNTING_BLOOM_SUCCESS;
+}
+
+/* Clear every field so a filter whose init / import failed can be destroyed */
+static void __reset(CountingBloom* cb) {
+    memset(cb, 0, sizeof(*cb));
 }
 
 /* NOTE: The caller will free the results */

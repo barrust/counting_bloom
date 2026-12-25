@@ -409,6 +409,30 @@ MU_TEST(test_bloom_init_zero_hashes) {
     counting_bloom_destroy(&c);
 }
 
+MU_TEST(test_bloom_init_too_large) {
+    /* the bit count overflowed and the failed allocation went unchecked:
+       init reported success with no counts array */
+    CountingBloom c;
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init(&c, (uint64_t)1 << 62, 0.01));
+    counting_bloom_destroy(&c);
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init(&c, UINT64_MAX, 0.01));
+    counting_bloom_destroy(&c);
+}
+
+MU_TEST(test_bloom_destroy_after_failed_init) {
+    /* init used to return before setting any field, so destroy freed (or closed) garbage */
+    CountingBloom c;
+    memset(&c, 0xAB, sizeof(c));  /* like an uninitialised stack variable */
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init(&c, 0, 0.01));
+    counting_bloom_destroy(&c);
+    memset(&c, 0xAB, sizeof(c));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init_on_disk(&c, 0, 0.01, "./dist/unused.cbm"));
+    counting_bloom_destroy(&c);
+    memset(&c, 0xAB, sizeof(c));  /* the file can't be created */
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init_on_disk(&c, 100, 0.01, "./dist/no_such_dir/x.cbm"));
+    counting_bloom_destroy(&c);
+}
+
 MU_TEST(test_bloom_current_false_positive_rate_large) {
     CountingBloom c;
     counting_bloom_init(&c, 10, 0.05);
@@ -801,6 +825,8 @@ MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_bloom_remove_repeated_index);
     MU_RUN_TEST(test_bloom_remove_elements_added_zero);
     MU_RUN_TEST(test_bloom_init_zero_hashes);
+    MU_RUN_TEST(test_bloom_init_too_large);
+    MU_RUN_TEST(test_bloom_destroy_after_failed_init);
     MU_RUN_TEST(test_bloom_current_false_positive_rate_large);
     MU_RUN_TEST(test_bloom_hash_allocation_failure);
     // MU_RUN_TEST(test_bloom_overflow); // How? currently can't add a lot at once
