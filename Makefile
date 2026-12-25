@@ -26,6 +26,11 @@ test: countingbloom
 sanitize: COMPFLAGS += -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined
 sanitize: test
 
+# The public header must compile on its own (include what it uses)
+check-headers:
+	$(CC) $(filter-out -lm,$(COMPFLAGS)) $(CCFLAGS) -Wno-unused-function -fsyntax-only -x c $(SRCDIR)/counting_bloom.h
+	@ echo "header compiles on its own"
+
 runtests:
 	@ if [ -f "./$(DISTDIR)/test" ]; then ./$(DISTDIR)/test; fi
 

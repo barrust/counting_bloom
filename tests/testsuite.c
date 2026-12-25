@@ -110,7 +110,7 @@ MU_TEST(test_bloom_set) {
     int errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -119,7 +119,7 @@ MU_TEST(test_bloom_set) {
     errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -142,7 +142,7 @@ MU_TEST(test_bloom_set_on_disk) {
     int errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -151,7 +151,7 @@ MU_TEST(test_bloom_set_on_disk) {
     errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -168,7 +168,7 @@ MU_TEST(test_bloom_check) {
     int errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
 
@@ -176,7 +176,7 @@ MU_TEST(test_bloom_check) {
     errors = 0;
     for (int i = 3000; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&cb, key) == COUNTING_BLOOM_FAILURE ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -186,7 +186,7 @@ MU_TEST(test_bloom_check_false_positive) {
     int errors = 0;
     for (int i = 0; i < 50000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
 
@@ -194,7 +194,7 @@ MU_TEST(test_bloom_check_false_positive) {
     errors = 0;
     for (int i = 50000; i < 51000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&cb, key) == COUNTING_BLOOM_FAILURE ? 0 : 1;
     }
     mu_assert_int_eq(5, errors);  // there are 5 false positives!
@@ -210,7 +210,7 @@ MU_TEST(test_bloom_get_max_insertions) {
     int errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
         if (i % 2 == 0)
             errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
@@ -221,7 +221,7 @@ MU_TEST(test_bloom_get_max_insertions) {
     errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         int res = counting_bloom_get_max_insertions(&cb, key);
         if (i % 2 == 0)
             errors += res == 2 ? 0 : 1;  // should be there twice!
@@ -235,7 +235,7 @@ MU_TEST(test_bloom_get_max_insertions_missing) {
     int errors = 0;
     for (int i = 0; i < 1500; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
@@ -244,7 +244,7 @@ MU_TEST(test_bloom_get_max_insertions_missing) {
 
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
 
         int res = counting_bloom_get_max_insertions(&cb, key);
 
@@ -262,7 +262,7 @@ MU_TEST(test_bloom_remove) {
     int errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
         if (i % 2 == 0)
             errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
@@ -273,7 +273,7 @@ MU_TEST(test_bloom_remove) {
     errors = 0;
     for (int i = 0; i < 1500; i+=2) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         int res = counting_bloom_get_max_insertions(&cb, key);
         errors += res == 2 ? 0 : 1;  // should be there twice!
 
@@ -290,7 +290,7 @@ MU_TEST(test_bloom_remove_fail) {
     int errors = 0;
     for (int i = 0; i < 1500; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -298,7 +298,7 @@ MU_TEST(test_bloom_remove_fail) {
 
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
 
         int res = counting_bloom_remove_string(&cb, key);
 
@@ -435,7 +435,7 @@ MU_TEST(test_bloom_remove_on_disk_with_failures) {
 
     for (int i = 0; i < 1500; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -443,7 +443,7 @@ MU_TEST(test_bloom_remove_on_disk_with_failures) {
 
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
 
         int res = counting_bloom_remove_string(&bf, key);
 
@@ -473,7 +473,7 @@ MU_TEST(test_bloom_remove_on_disk_with_failures) {
 MU_TEST(test_bloom_clear) {
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
     mu_assert_int_eq(5000, cb.elements_added);
@@ -485,7 +485,7 @@ MU_TEST(test_bloom_clear) {
     int errors = 0;
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(5000, errors);
@@ -497,7 +497,7 @@ MU_TEST(test_bloom_clear_on_disk) {
     counting_bloom_init_on_disk(&bf, 50000, 0.01, filepath);
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&bf, key);
     }
     mu_assert_int_eq(5000, bf.elements_added);
@@ -509,7 +509,7 @@ MU_TEST(test_bloom_clear_on_disk) {
     int errors = 0;
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(5000, errors);
@@ -532,7 +532,7 @@ MU_TEST(test_bloom_current_false_positive_rate) {
 
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -540,7 +540,7 @@ MU_TEST(test_bloom_current_false_positive_rate) {
 
     for (int i = 5000; i < 50000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -556,7 +556,7 @@ MU_TEST(test_bloom_count_set_bits) {
     /* add a few keys */
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
     mu_assert_int_eq(32931, counting_bloom_count_set_bits(&cb));
@@ -590,7 +590,7 @@ MU_TEST(test_bloom_export_size) {  // size is in bytes
 // MU_TEST(test_bloom_estimate_elements) {
 //     for (int i = 0; i < 5000; ++i) {
 //         char key[10] = {0};
-//         sprintf(key, "%d", i);
+//         snprintf(key, sizeof(key), "%d", i);
 //         counting_bloom_add_string(&cb, key);
 //     }
 //     mu_assert_int_eq(5000, b.elements_added);
@@ -598,7 +598,7 @@ MU_TEST(test_bloom_export_size) {  // size is in bytes
 //
 //     for (int i = 5000; i < 10000; ++i) {
 //         char key[10] = {0};
-//         sprintf(key, "%d", i);
+//         snprintf(key, sizeof(key), "%d", i);
 //         counting_bloom_add_string(&cb, key);
 //     }
 //     mu_assert_int_eq(10000, b.elements_added);
@@ -612,7 +612,7 @@ MU_TEST(test_bloom_export) {
     char filepath[] = "./dist/test_bloom_export.blm";
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -634,7 +634,7 @@ MU_TEST(test_bloom_export_on_disk) {
 
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&bf, key);
     }
 
@@ -653,7 +653,7 @@ MU_TEST(test_bloom_import) {
     char filepath[] = "./dist/test_bloom_import.blm";
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -672,7 +672,7 @@ MU_TEST(test_bloom_import) {
     int errors = 0;
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -691,7 +691,7 @@ MU_TEST(test_bloom_import_on_disk) {
     char filepath[] = "./dist/test_bloom_import.blm";
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -710,7 +710,7 @@ MU_TEST(test_bloom_import_on_disk) {
     int errors = 0;
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -730,7 +730,7 @@ MU_TEST(test_bloom_import_on_disk_fail) {
 MU_TEST(test_bloom_filter_stat) {
     for (int i = 0; i < 400; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -885,7 +885,7 @@ static int calculate_md5sum(const char* filename, char* digest) {
 
     for (n = 0; n < MD5_DIGEST_LENGTH; n++) {
         char hex[3] = {0};
-        sprintf(hex, "%02x", out[n]);
+        snprintf(hex, sizeof(hex), "%02x", out[n]);
         digest[n*2] = hex[0];
         digest[n*2+1] = hex[1];
     }

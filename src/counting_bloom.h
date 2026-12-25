@@ -36,15 +36,11 @@ extern "C" {
 
 
 #include <inttypes.h>       /* PRIu64 */
+#include <stdio.h>          /* FILE, NULL */
 
 /* https://gcc.gnu.org/onlinedocs/gcc/Alternate-Keywords.html#Alternate-Keywords */
 #ifndef __GNUC__
 #define __inline__ inline
-#endif
-
-
-#ifdef __APPLE__
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #endif
 
 #define COUNTING_BLOOMFILTER_VERSION "1.0.3"
