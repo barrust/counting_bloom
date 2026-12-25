@@ -6,6 +6,14 @@
 * Fix: `counting_bloom_current_false_positive_rate()` overflowed an `int` once the number of hashes times the elements added passed `INT_MAX`, returning a wrong (even negative) rate
 * Fix: a false positive rate above about 0.7 gave 0 hashes, so every check succeeded; `counting_bloom_init()` and `counting_bloom_init_on_disk()` now fail (check the return value before using the filter)
 * Fix: a failed hash allocation is now returned as a failure instead of dereferencing `NULL`; `counting_bloom_calculate_hashes()` returns `NULL` if the memory cannot be allocated
+* Fix: `counting_bloom_init()` reported success when the counts could not be allocated, or when the size overflowed 64 bits, leaving no counts array; it now fails
+* Fix: importing a truncated, padded or foreign file (such as a plain bloom filter export), or one with an invalid footer, no longer loads silently with missing or garbage counts, or crashes on the first add when imported on disk; `counting_bloom_import()` and `counting_bloom_import_on_disk()` now fail, and no longer exit the program when the file can't be mapped
+* Fix: `counting_bloom_destroy()` is now safe to call after a failed init or import
+* Fix: `counting_bloom_export()` of an on-disk filter to another path wrote nothing; it now writes the filter, and reports a failed write instead of success
+* Fix: `counting_bloom_export_size()` was 8 bytes short; it now matches the exported file
+* Fix: `counting_bloom_clear()` never finished on a filter with more than `UINT32_MAX` counts
+* The header now includes what it uses (`<stdio.h>`) and no longer silences `-Wdeprecated-declarations` on macOS for code that includes it
+* Tests: allocation-failure tests (`make test-alloc`) and a header check (`make check-headers`), shared with bloom, set and hashmap
 
 ### Version 1.1.0
 * ***BACKWARD INCOMPATIBLE CHANGES***
