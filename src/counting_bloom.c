@@ -582,10 +582,12 @@ static void __get_additional_stats(const CountingBloom* cb, uint64_t* largest, u
     *largest_index = lar_idx;
 }
 
+/*  Store the count in the file's footer (after the counts and the estimated
+    elements). The footer is inside the mapping, so this is a memory write, not
+    a seek + write system call per add / remove. */
 static void __update_elements_added_on_disk(CountingBloom* cb) {
     if (cb->__is_on_disk == 1) {
-        int offset = sizeof(uint64_t) + sizeof(float);
-        fseek(cb->filepointer, offset * -1, SEEK_END);
-        fwrite(&cb->elements_added, 1, sizeof(uint64_t), cb->filepointer);
+        unsigned char* footer = (unsigned char*)cb->bloom + cb->number_bits * sizeof(uint32_t) + sizeof(uint64_t);
+        memcpy(footer, &cb->elements_added, sizeof(uint64_t));  // may be unaligned
     }
 }

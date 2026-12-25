@@ -801,6 +801,34 @@ MU_TEST(test_bloom_init_on_disk_file) {
     remove(filepath);
 }
 
+MU_TEST(test_bloom_on_disk_count_persists) {
+    /* the count is stored in the file's footer (through the mapping) as elements
+       are added and removed, and when the filter is cleared */
+    char filepath[] = "./dist/test_bloom_on_disk_count.cbm";
+    CountingBloom bf;
+    counting_bloom_init_on_disk(&bf, 50000, 0.01, filepath);
+    for (int i = 0; i < 1234; ++i) {
+        char key[10] = {0};
+        snprintf(key, sizeof(key), "%d", i);
+        counting_bloom_add_string(&bf, key);
+    }
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_remove_string(&bf, "0"));
+    counting_bloom_destroy(&bf);
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(1233, bf.elements_added);
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_check_string(&bf, "1233"));
+    counting_bloom_destroy(&bf);
+
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_import_on_disk(&bf, filepath));
+    counting_bloom_clear(&bf);
+    counting_bloom_destroy(&bf);
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(0, bf.elements_added);
+    mu_assert_int_eq(0, counting_bloom_count_set_bits(&bf));
+    counting_bloom_destroy(&bf);
+    remove(filepath);
+}
+
 MU_TEST(test_bloom_init_on_disk_write_failure) {
     /* a failed write (here: a full device, Linux only) stops the zero-filling and fails */
     FILE* full = fopen("/dev/full", "wb");
@@ -1115,6 +1143,7 @@ MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_bloom_export_write_failure);
     MU_RUN_TEST(test_bloom_init_on_disk_file);
     MU_RUN_TEST(test_bloom_init_on_disk_write_failure);
+    MU_RUN_TEST(test_bloom_on_disk_count_persists);
     MU_RUN_TEST(test_bloom_import);
     MU_RUN_TEST(test_bloom_import_fail);
     MU_RUN_TEST(test_bloom_import_on_disk);
