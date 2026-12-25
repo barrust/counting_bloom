@@ -210,7 +210,9 @@ int counting_bloom_get_max_insertions_alt(const CountingBloom* cb, const uint64_
             res = cb->bloom[idx];
         }
     }
-    return res;
+    // NOTE: the int return can't hold counts above INT_MAX; they come back negative
+    // (a saturated count, UINT32_MAX, as -1 like COUNTING_BLOOM_FAILURE)
+    return (int)res;
 }
 
 int counting_bloom_remove_string(CountingBloom* cb, const char* str) {
@@ -259,7 +261,8 @@ int counting_bloom_remove_string_alt(CountingBloom* cb, const uint64_t* hashes, 
 }
 
 uint64_t* counting_bloom_calculate_hashes(const CountingBloom* cb, const char* str, unsigned int number_hashes) {
-    return cb->hash_function(number_hashes, str);
+    // the hash function type takes an int; any float false positive rate gives fewer than 200 hashes
+    return cb->hash_function((int)number_hashes, str);
 }
 
 float counting_bloom_current_false_positive_rate(const CountingBloom* cb) {
@@ -392,7 +395,7 @@ static int __calculate_optimal_hashes(CountingBloom* cb) {
         return COUNTING_BLOOM_FAILURE;
     }
     uint64_t m = (uint64_t)bits;
-    double hashes = round(log(2.0) * m / n);
+    double hashes = round(log(2.0) * (double)m / n);
     if (!(hashes >= 1.0 && hashes <= 4294967295.0)) {  // at least 1, and fits an unsigned int
         return COUNTING_BLOOM_FAILURE;
     }
@@ -409,7 +412,7 @@ static void __reset(CountingBloom* cb) {
 
 /* NOTE: The caller will free the results */
 static uint64_t* __default_hash(int num_hashes, const char* str) {
-    uint64_t* results = (uint64_t*)calloc(num_hashes, sizeof(uint64_t));
+    uint64_t* results = (uint64_t*)calloc((size_t)num_hashes, sizeof(uint64_t));
     if (results == NULL) {  // out of memory; the callers return a failure
         return NULL;
     }
@@ -422,8 +425,8 @@ static uint64_t* __default_hash(int num_hashes, const char* str) {
 
 static uint64_t __fnv_1a(const char* key, int seed) {
     // FNV-1a hash (http://www.isthe.com/chongo/tech/comp/fnv/)
-    int i, len = strlen(key);
-    uint64_t h = 14695981039346656037ULL + (31 * seed); // FNV_OFFSET 64 bit with magic number seed
+    size_t i, len = strlen(key);
+    uint64_t h = 14695981039346656037ULL + (31 * (uint64_t)seed); // FNV_OFFSET 64 bit with magic number seed
     for (i = 0; i < len; ++i){
             h = h ^ (unsigned char) key[i];
             h = h * 1099511628211ULL; // FNV_PRIME 64 bit
@@ -526,7 +529,7 @@ static void __get_additional_stats(const CountingBloom* cb, uint64_t* largest, u
             ++cnt;
         }
     }
-    *fullness = (cnt * 1.0) / cb->number_bits;
+    *fullness = (float)((double)cnt / (double)cb->number_bits);
     *els_added = (sum) / cb->number_hashes;
     *largest = lar;
     *largest_index = lar_idx;
