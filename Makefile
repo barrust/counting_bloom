@@ -1,5 +1,15 @@
 CC=gcc
-COMPFLAGS=-lm -Wall -Wpedantic -Winline -Wextra -Wno-long-long
+# the library is C99; C++ compilers (the g++ CI job builds the C files as C++)
+# keep their default standard
+CSTD=-std=c99
+CWARN=-Wstrict-prototypes
+ifneq (,$(findstring ++,$(CC)))
+CSTD=
+CWARN=
+endif
+COMPFLAGS=$(CSTD) -lm -Wall -Wpedantic -Winline -Wextra -Wno-long-long -Wshadow $(CWARN)
+# the library itself is also clean of implicit conversions
+LIBWARN=-Wconversion
 DISTDIR=dist
 SRCDIR=src
 TESTDIR=tests
@@ -31,9 +41,11 @@ sanitize: test
 # demand, then tests/alloc_counting_bloom_test.c sweeps its operations under
 # ASan/UBSan (LeakSanitizer on Linux). The harness (tests/alloc_fail.*,
 # tests/alloc_override.h) is shared with barrust/c-utils.
-ALLOCFLAGS=-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined
+# alloc_override.h includes system headers before the library source can ask
+# for POSIX, so ask on the command line
+ALLOCFLAGS=-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined -D_POSIX_C_SOURCE=200809L
 test-alloc:
-	$(CC) $(ALLOCFLAGS) $(filter-out -lm,$(COMPFLAGS)) $(UNKNOWN_PRAGMAS) $(CCFLAGS) -include $(TESTDIR)/alloc_override.h -c $(SRCDIR)/counting_bloom.c -o $(DISTDIR)/alloc-counting_bloom.o
+	$(CC) $(ALLOCFLAGS) $(filter-out -lm,$(COMPFLAGS)) $(LIBWARN) $(UNKNOWN_PRAGMAS) $(CCFLAGS) -include $(TESTDIR)/alloc_override.h -c $(SRCDIR)/counting_bloom.c -o $(DISTDIR)/alloc-counting_bloom.o
 	$(CC) $(ALLOCFLAGS) $(DISTDIR)/alloc-counting_bloom.o $(TESTDIR)/alloc_fail.c $(TESTDIR)/alloc_counting_bloom_test.c $(COMPFLAGS) $(UNKNOWN_PRAGMAS) $(CCFLAGS) -lm -o $(DISTDIR)/alloc_test
 	./$(DISTDIR)/alloc_test
 
@@ -46,7 +58,7 @@ runtests:
 	@ if [ -f "./$(DISTDIR)/test" ]; then ./$(DISTDIR)/test; fi
 
 countingbloom:
-	$(CC) -c ./$(SRCDIR)/counting_bloom.c -o ./$(DISTDIR)/counting_bloom.o $(COMPFLAGS) $(CCFLAGS)
+	$(CC) -c ./$(SRCDIR)/counting_bloom.c -o ./$(DISTDIR)/counting_bloom.o $(filter-out -lm,$(COMPFLAGS)) $(LIBWARN) $(CCFLAGS)
 
 clean:
 	#library

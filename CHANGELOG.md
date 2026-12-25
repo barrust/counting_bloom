@@ -15,6 +15,8 @@
 * Fix: `COUNTING_BLOOMFILTER_VERSION` (and the major / minor / revision macros) still said 1.0.3; they now say 1.1.0
 * The header now includes what it uses (`<stdio.h>`) and no longer silences `-Wdeprecated-declarations` on macOS for code that includes it
 * Tests: allocation-failure tests (`make test-alloc`) and a header check (`make check-headers`), shared with bloom, set and hashmap
+* Builds as C99 (`-std=c99`); `counting_bloom.c` asks for POSIX (`_POSIX_C_SOURCE`) itself, so it compiles with `-std=c99` on Linux too
+* Builds with `-Wshadow`, `-Wstrict-prototypes` and (for the library) `-Wconversion`; CI fails on any warning and also builds as C17 and C23
 
 ### Version 1.1.0
 * ***BACKWARD INCOMPATIBLE CHANGES***

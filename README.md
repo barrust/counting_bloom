@@ -45,6 +45,9 @@ counting_bloom_destroy(&cb);
 ## Required Compile Flags:
 -lm
 
+The library is C99 (it also builds as C17, C23 and C++) and uses POSIX (`mmap`) for
+the on-disk filters.
+
 
 ## Backward Compatible Hash Function
 To use the older counting bloom filters (v1.0.3 or lower) that utilized the default hashing

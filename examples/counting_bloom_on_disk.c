@@ -49,7 +49,7 @@ uint64_t* sha256_hash(int num_hashes, const char *str) {
 	return results;
 }
 
-int main() {
+int main(void) {
 	printf("Testing Counting Bloom version %s\n", counting_bloom_get_version());
 
 	CountingBloom cb;

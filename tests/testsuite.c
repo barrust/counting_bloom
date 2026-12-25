@@ -1,3 +1,5 @@
+/* C99 plus POSIX (dup, fileno, clock_gettime in minunit); must come before any include */
+#define _POSIX_C_SOURCE 200809L
 #include <stdlib.h>
 #include <math.h>
 #include <sys/stat.h>

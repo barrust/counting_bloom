@@ -28,7 +28,7 @@
 #endif
 
 #if defined(_WIN32)
-#include <Windows.h>
+#include <windows.h>
 #if defined(_MSC_VER) && _MSC_VER < 1900
   #define snprintf _snprintf
   #define __func__ __FUNCTION__
@@ -66,7 +66,7 @@
 #include <math.h>
 
 /*  Maximum length of last message */
-#define MINUNIT_MESSAGE_LEN 1024
+#define MINUNIT_MESSAGE_LEN 4096
 /*  Accuracy with which floats are compared */
 #define MINUNIT_EPSILON 1E-12
 
