@@ -587,28 +587,36 @@ MU_TEST(test_bloom_count_set_bits) {
 }
 
 MU_TEST(test_bloom_export_size) {  // size is in bytes
-    mu_assert_int_eq(1917024, counting_bloom_export_size(&cb));
+    mu_assert_int_eq(1917032, counting_bloom_export_size(&cb));
 
     CountingBloom bf;
     counting_bloom_init(&bf, 100000, .5);
-    mu_assert_int_eq(577092, counting_bloom_export_size(&bf));
+    mu_assert_int_eq(577100, counting_bloom_export_size(&bf));
     counting_bloom_destroy(&bf);
 
     counting_bloom_init(&bf, 100000, .1);
-    mu_assert_int_eq(1917024, counting_bloom_export_size(&bf));
+    mu_assert_int_eq(1917032, counting_bloom_export_size(&bf));
     counting_bloom_destroy(&bf);
 
     counting_bloom_init(&bf, 100000, .05);
-    mu_assert_int_eq(2494104, counting_bloom_export_size(&bf));
+    mu_assert_int_eq(2494112, counting_bloom_export_size(&bf));
     counting_bloom_destroy(&bf);
 
     counting_bloom_init(&bf, 100000, .01);
-    mu_assert_int_eq(3834036, counting_bloom_export_size(&bf));
+    mu_assert_int_eq(3834044, counting_bloom_export_size(&bf));
     counting_bloom_destroy(&bf);
 
     counting_bloom_init(&bf, 100000, .001);
-    mu_assert_int_eq(5751048, counting_bloom_export_size(&bf));
+    mu_assert_int_eq(5751056, counting_bloom_export_size(&bf));
     counting_bloom_destroy(&bf);
+}
+
+MU_TEST(test_bloom_export_size_matches_file) {
+    /* export_size counted the footer as 12 bytes; the file has 20 */
+    char filepath[] = "./dist/test_bloom_export_size_matches_file.cbm";
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_export(&cb, filepath));
+    mu_assert_int_eq(fsize(filepath), counting_bloom_export_size(&cb));
+    remove(filepath);
 }
 
 // MU_TEST(test_bloom_estimate_elements) {
@@ -840,6 +848,7 @@ MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_bloom_current_false_positive_rate);
     MU_RUN_TEST(test_bloom_count_set_bits);
     MU_RUN_TEST(test_bloom_export_size);
+    MU_RUN_TEST(test_bloom_export_size_matches_file);
     // MU_RUN_TEST(test_bloom_estimate_elements);
 
     /* export, import */

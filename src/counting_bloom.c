@@ -342,7 +342,8 @@ uint64_t counting_bloom_count_set_bits(const CountingBloom* cb) {
 }
 
 uint64_t counting_bloom_export_size(const CountingBloom* cb) {
-    return (uint64_t)((cb->number_bits * sizeof(uint32_t)) + (2 * sizeof(uint32_t)) + sizeof(float));
+    // the counts, then the footer: estimated elements, elements added (uint64_t), false positive rate (float)
+    return (uint64_t)((cb->number_bits * sizeof(uint32_t)) + (2 * sizeof(uint64_t)) + sizeof(float));
 }
 
 
