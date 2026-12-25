@@ -756,6 +756,128 @@ MU_TEST(test_bloom_import_on_disk_fail) {
     mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, filepath));
 }
 
+static void write_bytes(const char* path, const void* data, size_t n) {
+    FILE* f = fopen(path, "wb");
+    fwrite(data, 1, n, f);
+    fclose(f);
+}
+
+/* a 36 byte file: 16 bytes of counts and a footer claiming estimated elements / fpr */
+static void write_footer_file(const char* path, uint64_t est, float fpr) {
+    unsigned char buf[16 + 2 * sizeof(uint64_t) + sizeof(float)] = {0};
+    uint64_t added = 0;
+    memcpy(buf + 16, &est, sizeof(est));
+    memcpy(buf + 24, &added, sizeof(added));
+    memcpy(buf + 32, &fpr, sizeof(fpr));
+    write_bytes(path, buf, sizeof(buf));
+}
+
+MU_TEST(test_bloom_import_truncated_file) {
+    /* a file too short for a footer used to import "successfully" with garbage */
+    char filepath[] = "./dist/test_bloom_truncated.cbm";
+    write_bytes(filepath, "abc", 3);
+    CountingBloom bf;
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, filepath));
+    remove(filepath);
+}
+
+MU_TEST(test_bloom_import_short_file) {
+    /* a footer describing a bigger filter than the file: importing on disk
+       mapped the small file and crashed (SIGBUS) on the first add */
+    char filepath[] = "./dist/test_bloom_short.cbm";
+    write_footer_file(filepath, 1000000, 0.01f);
+    CountingBloom bf;
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, filepath));
+    remove(filepath);
+
+    /* an export missing its last byte */
+    char exported[] = "./dist/test_bloom_short_export.cbm";
+    counting_bloom_add_string(&cb, "test");
+    counting_bloom_export(&cb, exported);
+    FILE* f = fopen(exported, "rb");
+    long n = fsize(exported);
+    unsigned char* data = (unsigned char*)malloc(n);
+    mu_check(fread(data, 1, n, f) == (size_t)n);
+    fclose(f);
+    write_bytes(exported, data, n - 1);
+    free(data);
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, exported));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, exported));
+    remove(exported);
+}
+
+MU_TEST(test_bloom_import_invalid_footer) {
+    /* a zero footer used to import "successfully" with 0 hashes (undefined behavior sizing it) */
+    char filepath[] = "./dist/test_bloom_bad_footer.cbm";
+    CountingBloom bf;
+    write_footer_file(filepath, 0, 0.0f);
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, filepath));
+    write_footer_file(filepath, 1000, 1.5f);  /* false positive rate out of range */
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, filepath));
+    remove(filepath);
+}
+
+/* import must fail (both into memory and on disk) */
+static int __import_fails(const char* filepath) {
+    CountingBloom bf;
+    int mem = counting_bloom_import(&bf, filepath);
+    counting_bloom_destroy(&bf);
+    int disk = counting_bloom_import_on_disk(&bf, filepath);
+    counting_bloom_destroy(&bf);
+    return mem == COUNTING_BLOOM_FAILURE && disk == COUNTING_BLOOM_FAILURE;
+}
+
+MU_TEST(test_bloom_import_wrong_size) {
+    /* files whose size doesn't match their footer used to load, silently
+       (matches pyprobables: a file either library rejects, the other does too) */
+    char exported[] = "./dist/test_bloom_wrong_size_export.cbm";
+    char filepath[] = "./dist/test_bloom_wrong_size.cbm";
+    counting_bloom_add_string(&cb, "test");
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_export(&cb, exported));
+    long n = fsize(exported);
+    unsigned char* data = (unsigned char*)calloc(n + 4, 1);
+    FILE* f = fopen(exported, "rb");
+    mu_check(fread(data, 1, n, f) == (size_t)n);
+    fclose(f);
+
+    write_bytes(filepath, data + 4, n - 4);  /* bytes dropped from the front */
+    mu_check(__import_fails(filepath));
+    write_bytes(filepath, data, n + 4);  /* extra bytes appended */
+    mu_check(__import_fails(filepath));
+    write_bytes(filepath, data, 0);  /* empty */
+    mu_check(__import_fails(filepath));
+    write_bytes(filepath, data + n - 7, 7);  /* shorter than the footer */
+    mu_check(__import_fails(filepath));
+
+    /*  a plain bloom filter export (bloom / pyprobables) of the same parameters:
+        one bit per index instead of a uint32_t count, then the same footer */
+    long bloom_bytes = (long)((cb.number_bits + 7) / 8);
+    unsigned char* plain = (unsigned char*)calloc(bloom_bytes + 20, 1);
+    memcpy(plain + bloom_bytes, data + n - 20, 20);
+    write_bytes(filepath, plain, bloom_bytes + 20);
+    mu_check(__import_fails(filepath));
+
+    free(plain);
+    free(data);
+    remove(filepath);
+    remove(exported);
+}
+
+MU_TEST(test_bloom_destroy_after_failed_import) {
+    /* import used to return before setting any field, so destroy freed (or closed) garbage */
+    CountingBloom bf;
+    memset(&bf, 0xAB, sizeof(bf));  /* like an uninitialised stack variable */
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, "./dist/does_not_exist.cbm"));
+    counting_bloom_destroy(&bf);
+    memset(&bf, 0xAB, sizeof(bf));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, "./dist/does_not_exist.cbm"));
+    counting_bloom_destroy(&bf);
+}
+
 /*******************************************************************************
 *   Test Statistics
 *******************************************************************************/
@@ -858,6 +980,11 @@ MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_bloom_import_fail);
     MU_RUN_TEST(test_bloom_import_on_disk);
     MU_RUN_TEST(test_bloom_import_on_disk_fail);
+    MU_RUN_TEST(test_bloom_import_truncated_file);
+    MU_RUN_TEST(test_bloom_import_short_file);
+    MU_RUN_TEST(test_bloom_import_invalid_footer);
+    MU_RUN_TEST(test_bloom_import_wrong_size);
+    MU_RUN_TEST(test_bloom_destroy_after_failed_import);
 
     /* Statistics */
     MU_RUN_TEST(test_bloom_filter_stat);

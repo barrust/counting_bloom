@@ -8,6 +8,7 @@
 /* Allocation-failure tests for counting bloom; built and run by `make test-alloc` */
 
 #define NUM_KEYS 24
+#define EXPORT_PATH "./dist/alloc_test_counting_bloom.cbm"
 
 static void key_name(int i, char* buf, size_t size) {
     snprintf(buf, size, "key-%d", i);
@@ -93,6 +94,36 @@ static int op_add_check_remove(void* p) {
 }
 
 
+/* importing a file into memory returns COUNTING_BLOOM_FAILURE, or the same filter */
+static void setup_file(void* p) {
+    cb_ctx* c = (cb_ctx*)p;
+    setup_empty(p);
+    if (!c->ok)
+        return;
+    char key[32];
+    int i;
+    for (i = 0; i < 5; ++i) {
+        key_name(i, key, sizeof(key));
+        counting_bloom_add_string(&c->cb, key);
+    }
+    c->ok = counting_bloom_export(&c->cb, EXPORT_PATH) == COUNTING_BLOOM_SUCCESS;
+}
+
+static int op_file_import(void* p) {
+    cb_ctx* c = (cb_ctx*)p;
+    if (!c->ok)
+        return 0;
+    CountingBloom t;
+    if (counting_bloom_import(&t, EXPORT_PATH) != COUNTING_BLOOM_SUCCESS)
+        return 0;
+    int bad = t.bloom == NULL || t.number_bits != c->cb.number_bits ||
+              t.number_hashes != c->cb.number_hashes || t.elements_added != c->cb.elements_added ||
+              memcmp(t.bloom, c->cb.bloom, c->cb.number_bits * sizeof(uint32_t)) != 0;
+    counting_bloom_destroy(&t);
+    return bad;
+}
+
+
 MU_TEST(test_init) {
     mu_assert_alloc_sweep(NULL, op_init, NULL, NULL);
 }
@@ -102,10 +133,17 @@ MU_TEST(test_add_check_remove) {
     mu_assert_alloc_sweep(setup_empty, op_add_check_remove, teardown, &c);
 }
 
+MU_TEST(test_file_import) {
+    cb_ctx c;
+    mu_assert_alloc_sweep(setup_file, op_file_import, teardown, &c);
+    remove(EXPORT_PATH);
+}
+
 
 MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_init);
     MU_RUN_TEST(test_add_check_remove);
+    MU_RUN_TEST(test_file_import);
 }
 
 int main(void) {
