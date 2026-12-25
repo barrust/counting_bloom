@@ -485,11 +485,13 @@ static int __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk) {
     if (on_disk == 0) {
         fwrite(cb->bloom, sizeof(uint32_t), cb->number_bits, fp);
     } else {
-        // will need to write out everything by hand
-        uint64_t i;
-        uint32_t q = 0;
-        for (i = 0; i < cb->number_bits; ++i) {
-            fwrite(&q, 1, sizeof(uint32_t), fp);
+        // an empty filter: write the zero counts in blocks (not one count at a time)
+        static const uint32_t zeros[16384] = {0};
+        uint64_t left = cb->number_bits;
+        while (left > 0 && !ferror(fp)) {
+            size_t n = left < 16384 ? (size_t)left : 16384;
+            fwrite(zeros, sizeof(uint32_t), n, fp);
+            left -= n;
         }
     }
     fwrite(&cb->estimated_elements, sizeof(uint64_t), 1, fp);

@@ -780,6 +780,39 @@ MU_TEST(test_bloom_export_write_failure) {
     mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_export(&cb, "/dev/full"));
 }
 
+MU_TEST(test_bloom_init_on_disk_file) {
+    /* the empty counts are written in blocks: the file must still be the export
+       size, with every count zero (479253 counts is not a whole number of blocks) */
+    char filepath[] = "./dist/test_bloom_init_on_disk_file.cbm";
+    CountingBloom bf;
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_init_on_disk(&bf, 50000, 0.01, filepath));
+    mu_assert_int_eq(479253, bf.number_bits);
+    uint64_t expected_size = counting_bloom_export_size(&bf);
+    counting_bloom_destroy(&bf);
+    mu_assert_int_eq(expected_size, fsize(filepath));
+    FILE* f = fopen(filepath, "rb");
+    uint32_t count, nonzero = 0;
+    for (uint64_t i = 0; i < 479253; ++i) {
+        mu_check(fread(&count, sizeof(count), 1, f) == 1);
+        nonzero += count != 0;
+    }
+    fclose(f);
+    mu_assert_int_eq(0, nonzero);
+    remove(filepath);
+}
+
+MU_TEST(test_bloom_init_on_disk_write_failure) {
+    /* a failed write (here: a full device, Linux only) stops the zero-filling and fails */
+    FILE* full = fopen("/dev/full", "wb");
+    if (full == NULL) {
+        return;  /* no /dev/full on this platform */
+    }
+    fclose(full);
+    CountingBloom bf;
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init_on_disk(&bf, 50000, 0.01, "/dev/full"));
+    counting_bloom_destroy(&bf);
+}
+
 MU_TEST(test_bloom_import) {
     char filepath[] = "./dist/test_bloom_import.blm";
     for (int i = 0; i < 5000; ++i) {
@@ -1080,6 +1113,8 @@ MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_bloom_export_on_disk);
     MU_RUN_TEST(test_bloom_export_on_disk_other_path);
     MU_RUN_TEST(test_bloom_export_write_failure);
+    MU_RUN_TEST(test_bloom_init_on_disk_file);
+    MU_RUN_TEST(test_bloom_init_on_disk_write_failure);
     MU_RUN_TEST(test_bloom_import);
     MU_RUN_TEST(test_bloom_import_fail);
     MU_RUN_TEST(test_bloom_import_on_disk);
