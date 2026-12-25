@@ -118,7 +118,7 @@ int counting_bloom_destroy(CountingBloom* cb) {
 }
 
 int counting_bloom_clear(CountingBloom* cb) {
-    for (unsigned int i = 0; i < cb->number_bits; ++i) {
+    for (uint64_t i = 0; i < cb->number_bits; ++i) {  // number_bits can pass UINT32_MAX
         cb->bloom[i] = 0;
     }
     cb->elements_added = 0;
