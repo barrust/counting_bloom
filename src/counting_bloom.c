@@ -8,6 +8,11 @@
 ***	 License: MIT 2015
 ***
 *******************************************************************************/
+/* the file is C99 plus POSIX (fileno, open, mmap); with -std=c99 the C library
+   only declares the POSIX functions when asked for them */
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <math.h>           /* pow, exp */
 #include <stdlib.h>         /* calloc, malloc */
 #include <stdio.h>          /* printf */
