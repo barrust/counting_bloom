@@ -27,6 +27,14 @@ void test_teardown(void) {
 /*******************************************************************************
 *   Test setup
 *******************************************************************************/
+MU_TEST(test_bloom_version) {
+    /* the version macros said 1.0.3 after 1.1.0 was released */
+    char version[32] = {0};
+    snprintf(version, sizeof(version), "%d.%d.%d", COUNTING_BLOOMFILTER_MAJOR, COUNTING_BLOOMFILTER_MINOR, COUNTING_BLOOMFILTER_REVISION);
+    mu_assert_string_eq(version, counting_bloom_get_version());
+    mu_assert_string_eq("1.1.0", counting_bloom_get_version());
+}
+
 MU_TEST(test_bloom_setup) {
     mu_assert_int_eq(50000, cb.estimated_elements);
     float fpr = 0.01;
@@ -963,6 +971,7 @@ MU_TEST_SUITE(test_suite) {
     MU_SUITE_CONFIGURE(&test_setup, &test_teardown);
 
     /* setup */
+    MU_RUN_TEST(test_bloom_version);
     MU_RUN_TEST(test_bloom_setup);
     MU_RUN_TEST(test_bloom_setup_returns);
     MU_RUN_TEST(test_bloom_on_disk_setup);
