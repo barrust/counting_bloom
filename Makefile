@@ -21,6 +21,11 @@ test: COMPFLAGS += --coverage
 test: countingbloom
 	$(CC) ./$(DISTDIR)/counting_bloom.o ./$(TESTDIR)/testsuite.c $(CCFLAGS) $(COMPFLAGS) $(UNKNOWN_PRAGMAS) -o ./$(DISTDIR)/test -g -lcrypto
 
+# build the tests with AddressSanitizer + UndefinedBehaviorSanitizer; any
+# sanitizer report makes the test binary exit non-zero (use `make runtests`)
+sanitize: COMPFLAGS += -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined
+sanitize: test
+
 runtests:
 	@ if [ -f "./$(DISTDIR)/test" ]; then ./$(DISTDIR)/test; fi
 
