@@ -36,21 +36,17 @@ extern "C" {
 
 
 #include <inttypes.h>       /* PRIu64 */
+#include <stdio.h>          /* FILE, NULL */
 
 /* https://gcc.gnu.org/onlinedocs/gcc/Alternate-Keywords.html#Alternate-Keywords */
 #ifndef __GNUC__
 #define __inline__ inline
 #endif
 
-
-#ifdef __APPLE__
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-
-#define COUNTING_BLOOMFILTER_VERSION "1.0.3"
+#define COUNTING_BLOOMFILTER_VERSION "1.1.0"
 #define COUNTING_BLOOMFILTER_MAJOR 1
-#define COUNTING_BLOOMFILTER_MINOR 0
-#define COUNTING_BLOOMFILTER_REVISION 3
+#define COUNTING_BLOOMFILTER_MINOR 1
+#define COUNTING_BLOOMFILTER_REVISION 0
 
 #define COUNTING_BLOOM_SUCCESS 0
 #define COUNTING_BLOOM_FAILURE -1
@@ -96,7 +92,8 @@ static __inline__ int counting_bloom_init_on_disk(CountingBloom* cb, uint64_t es
 /* Print out statistics about the counting bloom filter */
 void counting_bloom_stats(const CountingBloom* cb);
 
-/* Release all memory allocated for the counting bloom */
+/*  Release all memory allocated for the counting bloom; also safe to call
+    after an init or import failed */
 int counting_bloom_destroy(CountingBloom* cb);
 
 /* reset filter to unused state */
@@ -126,10 +123,13 @@ int counting_bloom_remove_string(CountingBloom* cb, const char* key);
 /* Remove an element from the counting bloom based on the passed hashes */
 int counting_bloom_remove_string_alt(CountingBloom* cb, const uint64_t* hashes, unsigned int number_hashes_passed);
 
-/* Export the current counting bloom to file */
+/*  Export the current counting bloom to file; fails if the file can't be written
+    NOTE: an on-disk counting bloom exported to its own file is only flushed */
 int counting_bloom_export(const CountingBloom* cb, const char* filepath);
 
-/* Import a previously exported counting bloom from a file into memory */
+/*  Import a previously exported counting bloom from a file into memory
+    NOTE: Importing (into memory or on disk) fails if the file is not a valid,
+    complete export of a counting bloom */
 int counting_bloom_import_alt(CountingBloom* cb, const char* filepath, CountBloomHashFunction hash_function);
 static __inline__ int counting_bloom_import(CountingBloom* cb, const char* filepath) {
     return counting_bloom_import_alt(cb, filepath, NULL);

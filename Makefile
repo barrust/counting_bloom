@@ -26,6 +26,22 @@ test: countingbloom
 sanitize: COMPFLAGS += -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined
 sanitize: test
 
+# Allocation-failure tests: the library is compiled with tests/alloc_override.h
+# force-included, so its malloc/calloc/realloc calls can be made to fail on
+# demand, then tests/alloc_counting_bloom_test.c sweeps its operations under
+# ASan/UBSan (LeakSanitizer on Linux). The harness (tests/alloc_fail.*,
+# tests/alloc_override.h) is shared with barrust/c-utils.
+ALLOCFLAGS=-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined
+test-alloc:
+	$(CC) $(ALLOCFLAGS) $(filter-out -lm,$(COMPFLAGS)) $(UNKNOWN_PRAGMAS) $(CCFLAGS) -include $(TESTDIR)/alloc_override.h -c $(SRCDIR)/counting_bloom.c -o $(DISTDIR)/alloc-counting_bloom.o
+	$(CC) $(ALLOCFLAGS) $(DISTDIR)/alloc-counting_bloom.o $(TESTDIR)/alloc_fail.c $(TESTDIR)/alloc_counting_bloom_test.c $(COMPFLAGS) $(UNKNOWN_PRAGMAS) $(CCFLAGS) -lm -o $(DISTDIR)/alloc_test
+	./$(DISTDIR)/alloc_test
+
+# The public header must compile on its own (include what it uses)
+check-headers:
+	$(CC) $(filter-out -lm,$(COMPFLAGS)) $(CCFLAGS) -Wno-unused-function -fsyntax-only -x c $(SRCDIR)/counting_bloom.h
+	@ echo "header compiles on its own"
+
 runtests:
 	@ if [ -f "./$(DISTDIR)/test" ]; then ./$(DISTDIR)/test; fi
 
@@ -44,6 +60,7 @@ clean:
 	if [ -f "./$(DISTDIR)/test" ]; then rm -rf ./$(DISTDIR)/*.gcno; fi
 	if [ -f "./$(DISTDIR)/test" ]; then rm -rf ./$(DISTDIR)/*.gcda; fi
 	if [ -f "./$(DISTDIR)/test" ]; then rm -r ./$(DISTDIR)/test; fi
+	rm -f ./$(DISTDIR)/alloc-counting_bloom.o ./$(DISTDIR)/alloc_test ./$(DISTDIR)/alloc_test_counting_bloom.cbm
 	rm -f ./*.gcno
 	rm -f ./*.gcda
 	rm -f ./*.gcov

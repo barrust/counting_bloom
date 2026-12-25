@@ -21,8 +21,6 @@
 
 #include "counting_bloom.h"
 
-typedef char *caddr_t;
-
 static const double LOG_TWO_SQUARED = 0.4804530139182;
 
 /*******************************************************************************
@@ -30,9 +28,10 @@ static const double LOG_TWO_SQUARED = 0.4804530139182;
 *******************************************************************************/
 static uint64_t* __default_hash(int num_hashes, const char* str);
 static uint64_t __fnv_1a(const char* key, int seed);
-static void __calculate_optimal_hashes(CountingBloom* cb);
-static void __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk);
-static void __read_from_file(CountingBloom* cb, FILE* fp, short on_disk, const char* filename);
+static void __reset(CountingBloom* cb);
+static int __calculate_optimal_hashes(CountingBloom* cb);
+static int __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk);
+static int __read_from_file(CountingBloom* cb, FILE* fp, short on_disk, const char* filename);
 static void __get_additional_stats(const CountingBloom* cb, uint64_t* largest, uint64_t* largest_index,uint64_t* els_added, float *fullness);
 static void __update_elements_added_on_disk(CountingBloom* cb);
 
@@ -41,7 +40,8 @@ static void __update_elements_added_on_disk(CountingBloom* cb);
 ***		PUBLIC FUNCTION DECLARATIONS
 *******************************************************************************/
 int counting_bloom_init_alt(CountingBloom* cb, uint64_t estimated_elements, float false_positive_rate, CountBloomHashFunction hash_function) {
-    if(estimated_elements == 0 || estimated_elements > UINT64_MAX) {
+    __reset(cb);  // a failed init leaves a filter that counting_bloom_destroy can take
+    if (estimated_elements == 0) {
         return COUNTING_BLOOM_FAILURE;
     }
     if (false_positive_rate <= 0.0 || false_positive_rate >= 1.0 ) {
@@ -49,11 +49,16 @@ int counting_bloom_init_alt(CountingBloom* cb, uint64_t estimated_elements, floa
     }
     cb->estimated_elements = estimated_elements;
     cb->false_positive_probability = false_positive_rate;
-    __calculate_optimal_hashes(cb);
-    if (cb->number_hashes == 0) {  // a false positive rate above about 0.7; every check would succeed
+    if (__calculate_optimal_hashes(cb) != COUNTING_BLOOM_SUCCESS) {  // 0 hashes or too many bits
+        return COUNTING_BLOOM_FAILURE;
+    }
+    if (cb->number_bits > SIZE_MAX / sizeof(uint32_t)) {  // calloc takes a size_t (32 bits on some platforms)
         return COUNTING_BLOOM_FAILURE;
     }
     cb->bloom = (uint32_t*)calloc(cb->number_bits, sizeof(uint32_t));
+    if (cb->bloom == NULL) {
+        return COUNTING_BLOOM_FAILURE;
+    }
     cb->elements_added = 0;
     cb->__is_on_disk = 0;
     cb->hash_function = (hash_function == NULL) ? __default_hash : hash_function;
@@ -62,7 +67,8 @@ int counting_bloom_init_alt(CountingBloom* cb, uint64_t estimated_elements, floa
 
 
 int counting_bloom_init_on_disk_alt(CountingBloom* cb, uint64_t estimated_elements, float false_positive_rate, const char* filepath, CountBloomHashFunction hash_function){
-    if(estimated_elements == 0 || estimated_elements > UINT64_MAX) {
+    __reset(cb);  // a failed init leaves a filter that counting_bloom_destroy can take
+    if (estimated_elements == 0) {
         return COUNTING_BLOOM_FAILURE;
     }
     if (false_positive_rate <= 0.0 || false_positive_rate >= 1.0 ) {
@@ -70,12 +76,11 @@ int counting_bloom_init_on_disk_alt(CountingBloom* cb, uint64_t estimated_elemen
     }
     cb->estimated_elements = estimated_elements;
     cb->false_positive_probability = false_positive_rate;
-    __calculate_optimal_hashes(cb);
-    if (cb->number_hashes == 0) {  // a false positive rate above about 0.7; every check would succeed
+    if (__calculate_optimal_hashes(cb) != COUNTING_BLOOM_SUCCESS) {  // 0 hashes or too many bits
         return COUNTING_BLOOM_FAILURE;
     }
     cb->elements_added = 0;
-    cb->__is_on_disk = 1;
+    // __is_on_disk is set once the file is mapped; until then destroy has no file to close
     cb->hash_function = (hash_function == NULL) ? __default_hash : hash_function;
 
     FILE* fp;
@@ -84,8 +89,11 @@ int counting_bloom_init_on_disk_alt(CountingBloom* cb, uint64_t estimated_elemen
         fprintf(stderr, "Can't open file %s!\n", filepath);
         return COUNTING_BLOOM_FAILURE;
     }
-    __write_to_file(cb, fp, 1);
-    fclose(fp);
+    int written = __write_to_file(cb, fp, 1);
+    if (fclose(fp) != 0 || written != COUNTING_BLOOM_SUCCESS) {  // e.g. the disk is full
+        fprintf(stderr, "Can't write file %s!\n", filepath);
+        return COUNTING_BLOOM_FAILURE;
+    }
     return counting_bloom_import_on_disk_alt(cb, filepath, hash_function);
 }
 
@@ -110,7 +118,7 @@ int counting_bloom_destroy(CountingBloom* cb) {
 }
 
 int counting_bloom_clear(CountingBloom* cb) {
-    for (unsigned int i = 0; i < cb->number_bits; ++i) {
+    for (uint64_t i = 0; i < cb->number_bits; ++i) {  // number_bits can pass UINT32_MAX
         cb->bloom[i] = 0;
     }
     cb->elements_added = 0;
@@ -259,7 +267,14 @@ float counting_bloom_current_false_positive_rate(const CountingBloom* cb) {
 
 int counting_bloom_export(const CountingBloom* cb, const char* filepath) {
     if (cb->__is_on_disk == 1) {
-        return COUNTING_BLOOM_SUCCESS;
+        // an on-disk filter exported to its own file is already there; opening
+        // that file for writing would truncate it while it is mapped
+        struct stat target, own;
+        if (stat(filepath, &target) == 0 && fstat(fileno(cb->filepointer), &own) == 0 &&
+                target.st_dev == own.st_dev && target.st_ino == own.st_ino) {
+            return fflush(cb->filepointer) == 0 ? COUNTING_BLOOM_SUCCESS : COUNTING_BLOOM_FAILURE;
+        }
+        // any other path: write it out like an in-memory filter (cb->bloom is the mapping)
     }
     FILE* fp;
     fp = fopen(filepath, "w+b");
@@ -267,32 +282,46 @@ int counting_bloom_export(const CountingBloom* cb, const char* filepath) {
         fprintf(stderr, "Can't open file %s!\n", filepath);
         return COUNTING_BLOOM_FAILURE;
     }
-    __write_to_file(cb, fp, 0);
-    fclose(fp);
+    int written = __write_to_file(cb, fp, 0);
+    if (fclose(fp) != 0 || written != COUNTING_BLOOM_SUCCESS) {  // e.g. the disk is full
+        fprintf(stderr, "Can't write file %s!\n", filepath);
+        return COUNTING_BLOOM_FAILURE;
+    }
     return COUNTING_BLOOM_SUCCESS;
 }
 
 int counting_bloom_import_alt(CountingBloom* cb, const char* filepath, CountBloomHashFunction hash_function) {
+    __reset(cb);  // a failed import leaves a filter that counting_bloom_destroy can take
     FILE* fp;
     fp = fopen(filepath, "r+b");
     if (fp == NULL) {
         fprintf(stderr, "Can't open file %s!\n", filepath);
         return COUNTING_BLOOM_FAILURE;
     }
-    __read_from_file(cb, fp, 0, NULL);
+    int res = __read_from_file(cb, fp, 0, NULL);
     fclose(fp);
+    if (res != COUNTING_BLOOM_SUCCESS) {
+        fprintf(stderr, "Can't import file %s: not a valid counting bloom filter\n", filepath);
+        return COUNTING_BLOOM_FAILURE;
+    }
     cb->__is_on_disk = 0;  // not on disk
     cb->hash_function = (hash_function == NULL) ? __default_hash : hash_function;
     return COUNTING_BLOOM_SUCCESS;
 }
 
 int counting_bloom_import_on_disk_alt(CountingBloom* cb, const char* filepath, CountBloomHashFunction hash_function) {
+    __reset(cb);  // a failed import leaves a filter that counting_bloom_destroy can take
     cb->filepointer = fopen(filepath, "r+b");
     if (cb->filepointer == NULL) {
         fprintf(stderr, "Can't open file %s!\n", filepath);
         return COUNTING_BLOOM_FAILURE;
     }
-    __read_from_file(cb, cb->filepointer, 1, filepath);
+    if (__read_from_file(cb, cb->filepointer, 1, filepath) != COUNTING_BLOOM_SUCCESS) {
+        fprintf(stderr, "Can't import file %s: not a valid counting bloom filter\n", filepath);
+        fclose(cb->filepointer);
+        cb->filepointer = NULL;
+        return COUNTING_BLOOM_FAILURE;
+    }
     // don't close the file pointer here...
     cb->hash_function = (hash_function == NULL) ? __default_hash : hash_function;
     cb->__is_on_disk = 1; // on disk
@@ -311,7 +340,7 @@ void counting_bloom_stats(const CountingBloom* cb) {
     printf("CountingBloom\n\
     bits: %" PRIu64 "\n\
     estimated elements: %" PRIu64 "\n\
-    number hashes: %d\n\
+    number hashes: %u\n\
     max false positive rate: %f\n\
     elements added: %" PRIu64 "\n\
     current false positive rate: %f\n\
@@ -335,22 +364,42 @@ uint64_t counting_bloom_count_set_bits(const CountingBloom* cb) {
 }
 
 uint64_t counting_bloom_export_size(const CountingBloom* cb) {
-    return (uint64_t)((cb->number_bits * sizeof(uint32_t)) + (2 * sizeof(uint32_t)) + sizeof(float));
+    // the counts, then the footer: estimated elements, elements added (uint64_t), false positive rate (float)
+    return (uint64_t)((cb->number_bits * sizeof(uint32_t)) + (2 * sizeof(uint64_t)) + sizeof(float));
 }
 
 
 /*******************************************************************************
 ***		PRIVATE FUNCTIONS
 *******************************************************************************/
-static void __calculate_optimal_hashes(CountingBloom* cb) {
+/*  Size the filter from the estimated elements and false positive rate.
+    NOTE: the arithmetic must stay as it is: exported files (also read and
+    written by pyprobables) are only compatible if every version computes the
+    same number of bits and hashes. Returns COUNTING_BLOOM_FAILURE for 0 hashes
+    (a false positive rate above about 0.7, where every check would succeed) or
+    a bit count that doesn't fit in 64 bits. */
+static int __calculate_optimal_hashes(CountingBloom* cb) {
     // calc optimized values
-    long n = cb->estimated_elements;
+    double n = (double)cb->estimated_elements;  // was a long: the same value for every estimate up to LONG_MAX
     float p = cb->false_positive_probability;
-    uint64_t m = ceil((-n * log(p)) / LOG_TWO_SQUARED);  // AKA pow(log(2), 2);
-    unsigned int k = round(log(2.0) * m / n);
+    double bits = ceil((-n * log(p)) / LOG_TWO_SQUARED);  // AKA pow(log(2), 2);
+    if (!(bits >= 1.0 && bits < 18446744073709551616.0)) {  // 2^64; also rejects NaN
+        return COUNTING_BLOOM_FAILURE;
+    }
+    uint64_t m = (uint64_t)bits;
+    double hashes = round(log(2.0) * m / n);
+    if (!(hashes >= 1.0 && hashes <= 4294967295.0)) {  // at least 1, and fits an unsigned int
+        return COUNTING_BLOOM_FAILURE;
+    }
     // set paramenters
-    cb->number_hashes = k; // should check to make sure it is at least 1...
+    cb->number_hashes = (unsigned int)hashes;
     cb->number_bits = m;
+    return COUNTING_BLOOM_SUCCESS;
+}
+
+/* Clear every field so a filter whose init / import failed can be destroyed */
+static void __reset(CountingBloom* cb) {
+    memset(cb, 0, sizeof(*cb));
 }
 
 /* NOTE: The caller will free the results */
@@ -377,8 +426,9 @@ static uint64_t __fnv_1a(const char* key, int seed) {
     return h;
 }
 
-/* NOTE: this assumes that the file handler is open and ready to use */
-static void __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk) {
+/* NOTE: this assumes that the file handler is open and ready to use;
+   returns COUNTING_BLOOM_FAILURE if writing failed */
+static int __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk) {
     if (on_disk == 0) {
         fwrite(cb->bloom, sizeof(uint32_t), cb->number_bits, fp);
     } else {
@@ -392,37 +442,70 @@ static void __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk) {
     fwrite(&cb->estimated_elements, sizeof(uint64_t), 1, fp);
     fwrite(&cb->elements_added, sizeof(uint64_t), 1, fp);
     fwrite(&cb->false_positive_probability, sizeof(float), 1, fp);
+    return ferror(fp) ? COUNTING_BLOOM_FAILURE : COUNTING_BLOOM_SUCCESS;
 }
 
-/* NOTE: this assumes that the file handler is open and ready to use */
-static void __read_from_file(CountingBloom* cb, FILE* fp, short on_disk, const char* filename) {
-    int offset = sizeof(uint64_t) * 2 + sizeof(float);
-    fseek(fp, offset * -1, SEEK_END);
-    fread(&cb->estimated_elements, sizeof(uint64_t), 1, fp);
-    fread(&cb->elements_added, sizeof(uint64_t), 1, fp);
-    fread(&cb->false_positive_probability, sizeof(float), 1, fp);
-    __calculate_optimal_hashes(cb);
+/*  Read a filter from an open file: the counts, then the footer (estimated
+    elements, elements added, false positive rate). The footer must be valid
+    and the file exactly the size it describes. Returns COUNTING_BLOOM_FAILURE
+    (with nothing allocated or mapped) otherwise.
+    NOTE: this assumes that the file handler is open and ready to use */
+static int __read_from_file(CountingBloom* cb, FILE* fp, short on_disk, const char* filename) {
+    long footer = sizeof(uint64_t) * 2 + sizeof(float);
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        return COUNTING_BLOOM_FAILURE;
+    }
+    long size = ftell(fp);
+    if (size < footer || fseek(fp, -footer, SEEK_END) != 0) {
+        return COUNTING_BLOOM_FAILURE;
+    }
+    if (fread(&cb->estimated_elements, sizeof(uint64_t), 1, fp) != 1 ||
+            fread(&cb->elements_added, sizeof(uint64_t), 1, fp) != 1 ||
+            fread(&cb->false_positive_probability, sizeof(float), 1, fp) != 1) {
+        return COUNTING_BLOOM_FAILURE;
+    }
+    float p = cb->false_positive_probability;
+    if (cb->estimated_elements == 0 || !(p > 0.0 && p < 1.0) || __calculate_optimal_hashes(cb) != COUNTING_BLOOM_SUCCESS) {
+        return COUNTING_BLOOM_FAILURE;
+    }
+    // calloc and mmap take a size_t (32 bits on some platforms); this also keeps the export size from overflowing
+    if (cb->number_bits > (SIZE_MAX - (size_t)footer) / sizeof(uint32_t)) {
+        return COUNTING_BLOOM_FAILURE;
+    }
+    if ((uint64_t)size != counting_bloom_export_size(cb)) {  // truncated, or not this filter
+        return COUNTING_BLOOM_FAILURE;
+    }
     rewind(fp);
     if(on_disk == 0) {
         cb->bloom = (uint32_t*)calloc(cb->number_bits, sizeof(uint32_t));
-        fread(cb->bloom, sizeof(uint32_t), cb->number_bits, fp);
-    } else {  // this is for on disk implementation which isn't completed yet
+        if (cb->bloom == NULL) {
+            return COUNTING_BLOOM_FAILURE;
+        }
+        if (fread(cb->bloom, sizeof(uint32_t), cb->number_bits, fp) != cb->number_bits) {
+            free(cb->bloom);
+            cb->bloom = NULL;
+            return COUNTING_BLOOM_FAILURE;
+        }
+    } else {
         struct stat buf;
         int fd = open(filename, O_RDWR);
         if (fd < 0) {
-            perror("open: ");
-            exit(1);
+            return COUNTING_BLOOM_FAILURE;
         }
-        fstat(fd, &buf);
-        cb->__filesize = buf.st_size;
-        cb->bloom = (uint32_t*)mmap((caddr_t)0, cb->__filesize, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-        if (cb->bloom == (uint32_t*)-1) {
-            perror("mmap: ");
-            exit(1);
+        if (fstat(fd, &buf) != 0 || (uint64_t)buf.st_size != (uint64_t)size) {
+            close(fd);
+            return COUNTING_BLOOM_FAILURE;
         }
-        // close the file descriptor
-        close(fd);
+        cb->__filesize = (uint64_t)buf.st_size;
+        void* map = mmap(NULL, cb->__filesize, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        close(fd);  // the mapping stays valid without the descriptor
+        if (map == MAP_FAILED) {
+            cb->__filesize = 0;
+            return COUNTING_BLOOM_FAILURE;
+        }
+        cb->bloom = (uint32_t*)map;
     }
+    return COUNTING_BLOOM_SUCCESS;
 }
 
 static void __get_additional_stats(const CountingBloom* cb, uint64_t* largest, uint64_t* largest_index, uint64_t* els_added, float *fullness) {

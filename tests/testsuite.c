@@ -27,6 +27,14 @@ void test_teardown(void) {
 /*******************************************************************************
 *   Test setup
 *******************************************************************************/
+MU_TEST(test_bloom_version) {
+    /* the version macros said 1.0.3 after 1.1.0 was released */
+    char version[32] = {0};
+    snprintf(version, sizeof(version), "%d.%d.%d", COUNTING_BLOOMFILTER_MAJOR, COUNTING_BLOOMFILTER_MINOR, COUNTING_BLOOMFILTER_REVISION);
+    mu_assert_string_eq(version, counting_bloom_get_version());
+    mu_assert_string_eq("1.1.0", counting_bloom_get_version());
+}
+
 MU_TEST(test_bloom_setup) {
     mu_assert_int_eq(50000, cb.estimated_elements);
     float fpr = 0.01;
@@ -110,7 +118,7 @@ MU_TEST(test_bloom_set) {
     int errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -119,7 +127,7 @@ MU_TEST(test_bloom_set) {
     errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -142,7 +150,7 @@ MU_TEST(test_bloom_set_on_disk) {
     int errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -151,7 +159,7 @@ MU_TEST(test_bloom_set_on_disk) {
     errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -168,7 +176,7 @@ MU_TEST(test_bloom_check) {
     int errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
 
@@ -176,7 +184,7 @@ MU_TEST(test_bloom_check) {
     errors = 0;
     for (int i = 3000; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&cb, key) == COUNTING_BLOOM_FAILURE ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -186,7 +194,7 @@ MU_TEST(test_bloom_check_false_positive) {
     int errors = 0;
     for (int i = 0; i < 50000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
 
@@ -194,7 +202,7 @@ MU_TEST(test_bloom_check_false_positive) {
     errors = 0;
     for (int i = 50000; i < 51000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&cb, key) == COUNTING_BLOOM_FAILURE ? 0 : 1;
     }
     mu_assert_int_eq(5, errors);  // there are 5 false positives!
@@ -210,7 +218,7 @@ MU_TEST(test_bloom_get_max_insertions) {
     int errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
         if (i % 2 == 0)
             errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
@@ -221,7 +229,7 @@ MU_TEST(test_bloom_get_max_insertions) {
     errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         int res = counting_bloom_get_max_insertions(&cb, key);
         if (i % 2 == 0)
             errors += res == 2 ? 0 : 1;  // should be there twice!
@@ -235,7 +243,7 @@ MU_TEST(test_bloom_get_max_insertions_missing) {
     int errors = 0;
     for (int i = 0; i < 1500; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
@@ -244,7 +252,7 @@ MU_TEST(test_bloom_get_max_insertions_missing) {
 
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
 
         int res = counting_bloom_get_max_insertions(&cb, key);
 
@@ -262,7 +270,7 @@ MU_TEST(test_bloom_remove) {
     int errors = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
         if (i % 2 == 0)
             errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
@@ -273,7 +281,7 @@ MU_TEST(test_bloom_remove) {
     errors = 0;
     for (int i = 0; i < 1500; i+=2) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         int res = counting_bloom_get_max_insertions(&cb, key);
         errors += res == 2 ? 0 : 1;  // should be there twice!
 
@@ -290,7 +298,7 @@ MU_TEST(test_bloom_remove_fail) {
     int errors = 0;
     for (int i = 0; i < 1500; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -298,7 +306,7 @@ MU_TEST(test_bloom_remove_fail) {
 
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
 
         int res = counting_bloom_remove_string(&cb, key);
 
@@ -409,6 +417,30 @@ MU_TEST(test_bloom_init_zero_hashes) {
     counting_bloom_destroy(&c);
 }
 
+MU_TEST(test_bloom_init_too_large) {
+    /* the bit count overflowed and the failed allocation went unchecked:
+       init reported success with no counts array */
+    CountingBloom c;
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init(&c, (uint64_t)1 << 62, 0.01));
+    counting_bloom_destroy(&c);
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init(&c, UINT64_MAX, 0.01));
+    counting_bloom_destroy(&c);
+}
+
+MU_TEST(test_bloom_destroy_after_failed_init) {
+    /* init used to return before setting any field, so destroy freed (or closed) garbage */
+    CountingBloom c;
+    memset(&c, 0xAB, sizeof(c));  /* like an uninitialised stack variable */
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init(&c, 0, 0.01));
+    counting_bloom_destroy(&c);
+    memset(&c, 0xAB, sizeof(c));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init_on_disk(&c, 0, 0.01, "./dist/unused.cbm"));
+    counting_bloom_destroy(&c);
+    memset(&c, 0xAB, sizeof(c));  /* the file can't be created */
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init_on_disk(&c, 100, 0.01, "./dist/no_such_dir/x.cbm"));
+    counting_bloom_destroy(&c);
+}
+
 MU_TEST(test_bloom_current_false_positive_rate_large) {
     CountingBloom c;
     counting_bloom_init(&c, 10, 0.05);
@@ -435,7 +467,7 @@ MU_TEST(test_bloom_remove_on_disk_with_failures) {
 
     for (int i = 0; i < 1500; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_add_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -443,7 +475,7 @@ MU_TEST(test_bloom_remove_on_disk_with_failures) {
 
     for (int i = 0; i < 3000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
 
         int res = counting_bloom_remove_string(&bf, key);
 
@@ -473,7 +505,7 @@ MU_TEST(test_bloom_remove_on_disk_with_failures) {
 MU_TEST(test_bloom_clear) {
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
     mu_assert_int_eq(5000, cb.elements_added);
@@ -485,7 +517,7 @@ MU_TEST(test_bloom_clear) {
     int errors = 0;
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&cb, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(5000, errors);
@@ -497,7 +529,7 @@ MU_TEST(test_bloom_clear_on_disk) {
     counting_bloom_init_on_disk(&bf, 50000, 0.01, filepath);
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&bf, key);
     }
     mu_assert_int_eq(5000, bf.elements_added);
@@ -509,7 +541,7 @@ MU_TEST(test_bloom_clear_on_disk) {
     int errors = 0;
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(5000, errors);
@@ -532,7 +564,7 @@ MU_TEST(test_bloom_current_false_positive_rate) {
 
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -540,7 +572,7 @@ MU_TEST(test_bloom_current_false_positive_rate) {
 
     for (int i = 5000; i < 50000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -556,41 +588,49 @@ MU_TEST(test_bloom_count_set_bits) {
     /* add a few keys */
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
     mu_assert_int_eq(32931, counting_bloom_count_set_bits(&cb));
 }
 
 MU_TEST(test_bloom_export_size) {  // size is in bytes
-    mu_assert_int_eq(1917024, counting_bloom_export_size(&cb));
+    mu_assert_int_eq(1917032, counting_bloom_export_size(&cb));
 
     CountingBloom bf;
     counting_bloom_init(&bf, 100000, .5);
-    mu_assert_int_eq(577092, counting_bloom_export_size(&bf));
+    mu_assert_int_eq(577100, counting_bloom_export_size(&bf));
     counting_bloom_destroy(&bf);
 
     counting_bloom_init(&bf, 100000, .1);
-    mu_assert_int_eq(1917024, counting_bloom_export_size(&bf));
+    mu_assert_int_eq(1917032, counting_bloom_export_size(&bf));
     counting_bloom_destroy(&bf);
 
     counting_bloom_init(&bf, 100000, .05);
-    mu_assert_int_eq(2494104, counting_bloom_export_size(&bf));
+    mu_assert_int_eq(2494112, counting_bloom_export_size(&bf));
     counting_bloom_destroy(&bf);
 
     counting_bloom_init(&bf, 100000, .01);
-    mu_assert_int_eq(3834036, counting_bloom_export_size(&bf));
+    mu_assert_int_eq(3834044, counting_bloom_export_size(&bf));
     counting_bloom_destroy(&bf);
 
     counting_bloom_init(&bf, 100000, .001);
-    mu_assert_int_eq(5751048, counting_bloom_export_size(&bf));
+    mu_assert_int_eq(5751056, counting_bloom_export_size(&bf));
     counting_bloom_destroy(&bf);
+}
+
+MU_TEST(test_bloom_export_size_matches_file) {
+    /* export_size counted the footer as 12 bytes; the file has 20 */
+    char filepath[] = "./dist/test_bloom_export_size_matches_file.cbm";
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_export(&cb, filepath));
+    mu_assert_int_eq(fsize(filepath), counting_bloom_export_size(&cb));
+    remove(filepath);
 }
 
 // MU_TEST(test_bloom_estimate_elements) {
 //     for (int i = 0; i < 5000; ++i) {
 //         char key[10] = {0};
-//         sprintf(key, "%d", i);
+//         snprintf(key, sizeof(key), "%d", i);
 //         counting_bloom_add_string(&cb, key);
 //     }
 //     mu_assert_int_eq(5000, b.elements_added);
@@ -598,7 +638,7 @@ MU_TEST(test_bloom_export_size) {  // size is in bytes
 //
 //     for (int i = 5000; i < 10000; ++i) {
 //         char key[10] = {0};
-//         sprintf(key, "%d", i);
+//         snprintf(key, sizeof(key), "%d", i);
 //         counting_bloom_add_string(&cb, key);
 //     }
 //     mu_assert_int_eq(10000, b.elements_added);
@@ -612,7 +652,7 @@ MU_TEST(test_bloom_export) {
     char filepath[] = "./dist/test_bloom_export.blm";
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -634,7 +674,7 @@ MU_TEST(test_bloom_export_on_disk) {
 
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&bf, key);
     }
 
@@ -649,11 +689,44 @@ MU_TEST(test_bloom_export_on_disk) {
     remove(filepath);
 }
 
+MU_TEST(test_bloom_export_on_disk_other_path) {
+    /* exporting an on-disk filter to another path used to write nothing */
+    char disk[] = "./dist/test_bloom_on_disk_src.cbm";
+    char other[] = "./dist/test_bloom_on_disk_other.cbm";
+    remove(other);
+    CountingBloom bf;
+    counting_bloom_init_on_disk(&bf, 50000, 0.01, disk);
+    for (int i = 0; i < 5000; ++i) {
+        char key[10] = {0};
+        snprintf(key, sizeof(key), "%d", i);
+        counting_bloom_add_string(&bf, key);
+    }
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_export(&bf, other));
+    counting_bloom_destroy(&bf);
+
+    char digest[33] = {0};
+    calculate_md5sum(other, digest);
+    mu_assert_string_eq("2f654476510dd72810b0cb4142caafda", digest);  /* same as an in-memory export */
+    mu_assert_int_eq(1917032, fsize(other));
+    remove(disk);
+    remove(other);
+}
+
+MU_TEST(test_bloom_export_write_failure) {
+    /* a failed write (here: a full device, Linux only) used to be reported as success */
+    FILE* full = fopen("/dev/full", "wb");
+    if (full == NULL) {
+        return;  /* no /dev/full on this platform */
+    }
+    fclose(full);
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_export(&cb, "/dev/full"));
+}
+
 MU_TEST(test_bloom_import) {
     char filepath[] = "./dist/test_bloom_import.blm";
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -672,7 +745,7 @@ MU_TEST(test_bloom_import) {
     int errors = 0;
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -691,7 +764,7 @@ MU_TEST(test_bloom_import_on_disk) {
     char filepath[] = "./dist/test_bloom_import.blm";
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -710,7 +783,7 @@ MU_TEST(test_bloom_import_on_disk) {
     int errors = 0;
     for (int i = 0; i < 5000; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         errors += counting_bloom_check_string(&bf, key) == COUNTING_BLOOM_SUCCESS ? 0 : 1;
     }
     mu_assert_int_eq(0, errors);
@@ -724,13 +797,135 @@ MU_TEST(test_bloom_import_on_disk_fail) {
     mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, filepath));
 }
 
+static void write_bytes(const char* path, const void* data, size_t n) {
+    FILE* f = fopen(path, "wb");
+    fwrite(data, 1, n, f);
+    fclose(f);
+}
+
+/* a 36 byte file: 16 bytes of counts and a footer claiming estimated elements / fpr */
+static void write_footer_file(const char* path, uint64_t est, float fpr) {
+    unsigned char buf[16 + 2 * sizeof(uint64_t) + sizeof(float)] = {0};
+    uint64_t added = 0;
+    memcpy(buf + 16, &est, sizeof(est));
+    memcpy(buf + 24, &added, sizeof(added));
+    memcpy(buf + 32, &fpr, sizeof(fpr));
+    write_bytes(path, buf, sizeof(buf));
+}
+
+MU_TEST(test_bloom_import_truncated_file) {
+    /* a file too short for a footer used to import "successfully" with garbage */
+    char filepath[] = "./dist/test_bloom_truncated.cbm";
+    write_bytes(filepath, "abc", 3);
+    CountingBloom bf;
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, filepath));
+    remove(filepath);
+}
+
+MU_TEST(test_bloom_import_short_file) {
+    /* a footer describing a bigger filter than the file: importing on disk
+       mapped the small file and crashed (SIGBUS) on the first add */
+    char filepath[] = "./dist/test_bloom_short.cbm";
+    write_footer_file(filepath, 1000000, 0.01f);
+    CountingBloom bf;
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, filepath));
+    remove(filepath);
+
+    /* an export missing its last byte */
+    char exported[] = "./dist/test_bloom_short_export.cbm";
+    counting_bloom_add_string(&cb, "test");
+    counting_bloom_export(&cb, exported);
+    FILE* f = fopen(exported, "rb");
+    long n = fsize(exported);
+    unsigned char* data = (unsigned char*)malloc(n);
+    mu_check(fread(data, 1, n, f) == (size_t)n);
+    fclose(f);
+    write_bytes(exported, data, n - 1);
+    free(data);
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, exported));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, exported));
+    remove(exported);
+}
+
+MU_TEST(test_bloom_import_invalid_footer) {
+    /* a zero footer used to import "successfully" with 0 hashes (undefined behavior sizing it) */
+    char filepath[] = "./dist/test_bloom_bad_footer.cbm";
+    CountingBloom bf;
+    write_footer_file(filepath, 0, 0.0f);
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, filepath));
+    write_footer_file(filepath, 1000, 1.5f);  /* false positive rate out of range */
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, filepath));
+    remove(filepath);
+}
+
+/* import must fail (both into memory and on disk) */
+static int __import_fails(const char* filepath) {
+    CountingBloom bf;
+    int mem = counting_bloom_import(&bf, filepath);
+    counting_bloom_destroy(&bf);
+    int disk = counting_bloom_import_on_disk(&bf, filepath);
+    counting_bloom_destroy(&bf);
+    return mem == COUNTING_BLOOM_FAILURE && disk == COUNTING_BLOOM_FAILURE;
+}
+
+MU_TEST(test_bloom_import_wrong_size) {
+    /* files whose size doesn't match their footer used to load, silently
+       (matches pyprobables: a file either library rejects, the other does too) */
+    char exported[] = "./dist/test_bloom_wrong_size_export.cbm";
+    char filepath[] = "./dist/test_bloom_wrong_size.cbm";
+    counting_bloom_add_string(&cb, "test");
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_export(&cb, exported));
+    long n = fsize(exported);
+    unsigned char* data = (unsigned char*)calloc(n + 4, 1);
+    FILE* f = fopen(exported, "rb");
+    mu_check(fread(data, 1, n, f) == (size_t)n);
+    fclose(f);
+
+    write_bytes(filepath, data + 4, n - 4);  /* bytes dropped from the front */
+    mu_check(__import_fails(filepath));
+    write_bytes(filepath, data, n + 4);  /* extra bytes appended */
+    mu_check(__import_fails(filepath));
+    write_bytes(filepath, data, 0);  /* empty */
+    mu_check(__import_fails(filepath));
+    write_bytes(filepath, data + n - 7, 7);  /* shorter than the footer */
+    mu_check(__import_fails(filepath));
+
+    /*  a plain bloom filter export (bloom / pyprobables) of the same parameters:
+        one bit per index instead of a uint32_t count, then the same footer */
+    long bloom_bytes = (long)((cb.number_bits + 7) / 8);
+    unsigned char* plain = (unsigned char*)calloc(bloom_bytes + 20, 1);
+    memcpy(plain + bloom_bytes, data + n - 20, 20);
+    write_bytes(filepath, plain, bloom_bytes + 20);
+    mu_check(__import_fails(filepath));
+
+    free(plain);
+    free(data);
+    remove(filepath);
+    remove(exported);
+}
+
+MU_TEST(test_bloom_destroy_after_failed_import) {
+    /* import used to return before setting any field, so destroy freed (or closed) garbage */
+    CountingBloom bf;
+    memset(&bf, 0xAB, sizeof(bf));  /* like an uninitialised stack variable */
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, "./dist/does_not_exist.cbm"));
+    counting_bloom_destroy(&bf);
+    memset(&bf, 0xAB, sizeof(bf));
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import_on_disk(&bf, "./dist/does_not_exist.cbm"));
+    counting_bloom_destroy(&bf);
+}
+
 /*******************************************************************************
 *   Test Statistics
 *******************************************************************************/
 MU_TEST(test_bloom_filter_stat) {
     for (int i = 0; i < 400; ++i) {
         char key[10] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         counting_bloom_add_string(&cb, key);
     }
 
@@ -776,6 +971,7 @@ MU_TEST_SUITE(test_suite) {
     MU_SUITE_CONFIGURE(&test_setup, &test_teardown);
 
     /* setup */
+    MU_RUN_TEST(test_bloom_version);
     MU_RUN_TEST(test_bloom_setup);
     MU_RUN_TEST(test_bloom_setup_returns);
     MU_RUN_TEST(test_bloom_on_disk_setup);
@@ -801,6 +997,8 @@ MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_bloom_remove_repeated_index);
     MU_RUN_TEST(test_bloom_remove_elements_added_zero);
     MU_RUN_TEST(test_bloom_init_zero_hashes);
+    MU_RUN_TEST(test_bloom_init_too_large);
+    MU_RUN_TEST(test_bloom_destroy_after_failed_init);
     MU_RUN_TEST(test_bloom_current_false_positive_rate_large);
     MU_RUN_TEST(test_bloom_hash_allocation_failure);
     // MU_RUN_TEST(test_bloom_overflow); // How? currently can't add a lot at once
@@ -814,15 +1012,23 @@ MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_bloom_current_false_positive_rate);
     MU_RUN_TEST(test_bloom_count_set_bits);
     MU_RUN_TEST(test_bloom_export_size);
+    MU_RUN_TEST(test_bloom_export_size_matches_file);
     // MU_RUN_TEST(test_bloom_estimate_elements);
 
     /* export, import */
     MU_RUN_TEST(test_bloom_export);
     MU_RUN_TEST(test_bloom_export_on_disk);
+    MU_RUN_TEST(test_bloom_export_on_disk_other_path);
+    MU_RUN_TEST(test_bloom_export_write_failure);
     MU_RUN_TEST(test_bloom_import);
     MU_RUN_TEST(test_bloom_import_fail);
     MU_RUN_TEST(test_bloom_import_on_disk);
     MU_RUN_TEST(test_bloom_import_on_disk_fail);
+    MU_RUN_TEST(test_bloom_import_truncated_file);
+    MU_RUN_TEST(test_bloom_import_short_file);
+    MU_RUN_TEST(test_bloom_import_invalid_footer);
+    MU_RUN_TEST(test_bloom_import_wrong_size);
+    MU_RUN_TEST(test_bloom_destroy_after_failed_import);
 
     /* Statistics */
     MU_RUN_TEST(test_bloom_filter_stat);
@@ -885,7 +1091,7 @@ static int calculate_md5sum(const char* filename, char* digest) {
 
     for (n = 0; n < MD5_DIGEST_LENGTH; n++) {
         char hex[3] = {0};
-        sprintf(hex, "%02x", out[n]);
+        snprintf(hex, sizeof(hex), "%02x", out[n]);
         digest[n*2] = hex[0];
         digest[n*2+1] = hex[1];
     }
