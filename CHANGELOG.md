@@ -17,6 +17,9 @@
 * Tests: allocation-failure tests (`make test-alloc`) and a header check (`make check-headers`), shared with bloom, set and hashmap
 * Builds as C99 (`-std=c99`); `counting_bloom.c` asks for POSIX (`_POSIX_C_SOURCE`) itself, so it compiles with `-std=c99` on Linux too
 * Builds with `-Wshadow`, `-Wstrict-prototypes` and (for the library) `-Wconversion`; CI fails on any warning and also builds as C17 and C23
+* Performance: the default hash computes all hashes in one pass without allocating (add / check / remove 23-30% faster, longer keys more); hash values are unchanged
+* Performance: `counting_bloom_init_on_disk()` writes the empty counts in blocks (~40x faster), and on-disk add / remove update the element count through the mapping (~10x faster)
+* `make bench` builds and runs the benchmarks in `./benchmarks`
 
 ### Version 1.1.0
 * ***BACKWARD INCOMPATIBLE CHANGES***
