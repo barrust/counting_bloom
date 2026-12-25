@@ -24,6 +24,24 @@ jobs:
     - name: Build examples
       run: make all CC=${{ matrix.compiler }} CCFLAGS=-Werror
 
+  # the library is C99 (the Makefile default); make sure newer standards build it too
+  standards:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        std: [c17, c23]
+    steps:
+    - uses: actions/checkout@v7
+    - name: Compile Library
+      run: |
+        gcc --version
+        make test CSTD=-std=${{ matrix.std }} CCFLAGS=-Werror
+    - name: Run Unittests
+      run: make runtests
+    - name: Check header is self-contained
+      run: make check-headers CSTD=-std=${{ matrix.std }} CCFLAGS=-Werror
+
   sanitizers:
     runs-on: ubuntu-latest
     strategy:
