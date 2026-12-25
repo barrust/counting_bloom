@@ -340,7 +340,7 @@ void counting_bloom_stats(const CountingBloom* cb) {
     printf("CountingBloom\n\
     bits: %" PRIu64 "\n\
     estimated elements: %" PRIu64 "\n\
-    number hashes: %d\n\
+    number hashes: %u\n\
     max false positive rate: %f\n\
     elements added: %" PRIu64 "\n\
     current false positive rate: %f\n\
