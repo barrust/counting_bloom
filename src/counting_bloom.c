@@ -30,7 +30,7 @@ static uint64_t* __default_hash(int num_hashes, const char* str);
 static uint64_t __fnv_1a(const char* key, int seed);
 static void __reset(CountingBloom* cb);
 static int __calculate_optimal_hashes(CountingBloom* cb);
-static void __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk);
+static int __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk);
 static int __read_from_file(CountingBloom* cb, FILE* fp, short on_disk, const char* filename);
 static void __get_additional_stats(const CountingBloom* cb, uint64_t* largest, uint64_t* largest_index,uint64_t* els_added, float *fullness);
 static void __update_elements_added_on_disk(CountingBloom* cb);
@@ -89,8 +89,11 @@ int counting_bloom_init_on_disk_alt(CountingBloom* cb, uint64_t estimated_elemen
         fprintf(stderr, "Can't open file %s!\n", filepath);
         return COUNTING_BLOOM_FAILURE;
     }
-    __write_to_file(cb, fp, 1);
-    fclose(fp);
+    int written = __write_to_file(cb, fp, 1);
+    if (fclose(fp) != 0 || written != COUNTING_BLOOM_SUCCESS) {  // e.g. the disk is full
+        fprintf(stderr, "Can't write file %s!\n", filepath);
+        return COUNTING_BLOOM_FAILURE;
+    }
     return counting_bloom_import_on_disk_alt(cb, filepath, hash_function);
 }
 
@@ -264,7 +267,14 @@ float counting_bloom_current_false_positive_rate(const CountingBloom* cb) {
 
 int counting_bloom_export(const CountingBloom* cb, const char* filepath) {
     if (cb->__is_on_disk == 1) {
-        return COUNTING_BLOOM_SUCCESS;
+        // an on-disk filter exported to its own file is already there; opening
+        // that file for writing would truncate it while it is mapped
+        struct stat target, own;
+        if (stat(filepath, &target) == 0 && fstat(fileno(cb->filepointer), &own) == 0 &&
+                target.st_dev == own.st_dev && target.st_ino == own.st_ino) {
+            return fflush(cb->filepointer) == 0 ? COUNTING_BLOOM_SUCCESS : COUNTING_BLOOM_FAILURE;
+        }
+        // any other path: write it out like an in-memory filter (cb->bloom is the mapping)
     }
     FILE* fp;
     fp = fopen(filepath, "w+b");
@@ -272,8 +282,11 @@ int counting_bloom_export(const CountingBloom* cb, const char* filepath) {
         fprintf(stderr, "Can't open file %s!\n", filepath);
         return COUNTING_BLOOM_FAILURE;
     }
-    __write_to_file(cb, fp, 0);
-    fclose(fp);
+    int written = __write_to_file(cb, fp, 0);
+    if (fclose(fp) != 0 || written != COUNTING_BLOOM_SUCCESS) {  // e.g. the disk is full
+        fprintf(stderr, "Can't write file %s!\n", filepath);
+        return COUNTING_BLOOM_FAILURE;
+    }
     return COUNTING_BLOOM_SUCCESS;
 }
 
@@ -413,8 +426,9 @@ static uint64_t __fnv_1a(const char* key, int seed) {
     return h;
 }
 
-/* NOTE: this assumes that the file handler is open and ready to use */
-static void __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk) {
+/* NOTE: this assumes that the file handler is open and ready to use;
+   returns COUNTING_BLOOM_FAILURE if writing failed */
+static int __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk) {
     if (on_disk == 0) {
         fwrite(cb->bloom, sizeof(uint32_t), cb->number_bits, fp);
     } else {
@@ -428,6 +442,7 @@ static void __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk) {
     fwrite(&cb->estimated_elements, sizeof(uint64_t), 1, fp);
     fwrite(&cb->elements_added, sizeof(uint64_t), 1, fp);
     fwrite(&cb->false_positive_probability, sizeof(float), 1, fp);
+    return ferror(fp) ? COUNTING_BLOOM_FAILURE : COUNTING_BLOOM_SUCCESS;
 }
 
 /*  Read a filter from an open file: the counts, then the footer (estimated

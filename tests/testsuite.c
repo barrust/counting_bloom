@@ -681,6 +681,39 @@ MU_TEST(test_bloom_export_on_disk) {
     remove(filepath);
 }
 
+MU_TEST(test_bloom_export_on_disk_other_path) {
+    /* exporting an on-disk filter to another path used to write nothing */
+    char disk[] = "./dist/test_bloom_on_disk_src.cbm";
+    char other[] = "./dist/test_bloom_on_disk_other.cbm";
+    remove(other);
+    CountingBloom bf;
+    counting_bloom_init_on_disk(&bf, 50000, 0.01, disk);
+    for (int i = 0; i < 5000; ++i) {
+        char key[10] = {0};
+        snprintf(key, sizeof(key), "%d", i);
+        counting_bloom_add_string(&bf, key);
+    }
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_export(&bf, other));
+    counting_bloom_destroy(&bf);
+
+    char digest[33] = {0};
+    calculate_md5sum(other, digest);
+    mu_assert_string_eq("2f654476510dd72810b0cb4142caafda", digest);  /* same as an in-memory export */
+    mu_assert_int_eq(1917032, fsize(other));
+    remove(disk);
+    remove(other);
+}
+
+MU_TEST(test_bloom_export_write_failure) {
+    /* a failed write (here: a full device, Linux only) used to be reported as success */
+    FILE* full = fopen("/dev/full", "wb");
+    if (full == NULL) {
+        return;  /* no /dev/full on this platform */
+    }
+    fclose(full);
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_export(&cb, "/dev/full"));
+}
+
 MU_TEST(test_bloom_import) {
     char filepath[] = "./dist/test_bloom_import.blm";
     for (int i = 0; i < 5000; ++i) {
@@ -976,6 +1009,8 @@ MU_TEST_SUITE(test_suite) {
     /* export, import */
     MU_RUN_TEST(test_bloom_export);
     MU_RUN_TEST(test_bloom_export_on_disk);
+    MU_RUN_TEST(test_bloom_export_on_disk_other_path);
+    MU_RUN_TEST(test_bloom_export_write_failure);
     MU_RUN_TEST(test_bloom_import);
     MU_RUN_TEST(test_bloom_import_fail);
     MU_RUN_TEST(test_bloom_import_on_disk);
