@@ -8,10 +8,6 @@
 #include <openssl/evp.h>
 #include <openssl/md5.h>
 
-/* minunit truncates long failure messages to its buffer on purpose */
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic ignored "-Wformat-truncation"
-#endif
 #include "minunit.h"
 #include "../src/counting_bloom.h"
 
