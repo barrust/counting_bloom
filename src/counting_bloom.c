@@ -18,6 +18,7 @@
 #include <stdio.h>          /* printf */
 #include <string.h>         /* strlen */
 #include <stdint.h>         /* UINT32_MAX */
+#include <limits.h>         /* INT_MAX */
 #include <fcntl.h>          /* open, O_RDWR */
 #include <unistd.h>         /* for close */
 #include <sys/types.h>      /* */
@@ -223,9 +224,9 @@ int counting_bloom_get_max_insertions_alt(const CountingBloom* cb, const uint64_
             res = cb->bloom[idx];
         }
     }
-    // NOTE: the int return can't hold counts above INT_MAX; they come back negative
-    // (a saturated count, UINT32_MAX, as -1 like COUNTING_BLOOM_FAILURE)
-    return (int)res;
+    // the int return can't hold counts above INT_MAX: report those as INT_MAX ("at
+    // least"), so they can't come back negative or as COUNTING_BLOOM_FAILURE (-1)
+    return res > INT_MAX ? INT_MAX : (int)res;
 }
 
 int counting_bloom_remove_string(CountingBloom* cb, const char* str) {

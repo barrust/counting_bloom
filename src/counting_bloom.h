@@ -111,7 +111,9 @@ int counting_bloom_check_string(const CountingBloom* cb, const char* key);
 /* Check if a string is in the counting bloom using the passed hashes */
 int counting_bloom_check_string_alt(const CountingBloom* cb, const uint64_t* hashes, unsigned int number_hashes_passed);
 
-/* Determine the maximum number of times a string could have been inserted */
+/*  Determine the maximum number of times a string could have been inserted
+    NOTE: 0 if it isn't present, COUNTING_BLOOM_FAILURE if the hashes can't be
+    allocated; counts above INT_MAX are returned as INT_MAX ("at least") */
 int counting_bloom_get_max_insertions(const CountingBloom* cb, const char* key);
 
 /* Determine the maximum number of times an element could have been inserted based on the passed hashes */
