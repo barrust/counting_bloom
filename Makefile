@@ -54,6 +54,12 @@ check-headers:
 	$(CC) $(filter-out -lm,$(COMPFLAGS)) $(CCFLAGS) -Wno-unused-function -fsyntax-only -x c $(SRCDIR)/counting_bloom.h
 	@ echo "header compiles on its own"
 
+# Build (with optimizations) and run the benchmarks in ./benchmarks
+BENCHFLAGS=-O2
+bench:
+	$(CC) $(BENCHFLAGS) benchmarks/counting_bloom_bench.c $(SRCDIR)/counting_bloom.c $(COMPFLAGS) $(UNKNOWN_PRAGMAS) $(CCFLAGS) -o $(DISTDIR)/bench
+	./$(DISTDIR)/bench
+
 runtests:
 	@ if [ -f "./$(DISTDIR)/test" ]; then ./$(DISTDIR)/test; fi
 
@@ -73,6 +79,7 @@ clean:
 	if [ -f "./$(DISTDIR)/test" ]; then rm -rf ./$(DISTDIR)/*.gcda; fi
 	if [ -f "./$(DISTDIR)/test" ]; then rm -r ./$(DISTDIR)/test; fi
 	rm -f ./$(DISTDIR)/alloc-counting_bloom.o ./$(DISTDIR)/alloc_test ./$(DISTDIR)/alloc_test_counting_bloom.cbm
+	rm -f ./$(DISTDIR)/bench ./$(DISTDIR)/bench_counting_bloom.cbm ./$(DISTDIR)/bench_counting_bloom_export.cbm
 	rm -f ./*.gcno
 	rm -f ./*.gcda
 	rm -f ./*.gcov

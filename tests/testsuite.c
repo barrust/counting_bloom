@@ -113,6 +113,62 @@ MU_TEST(test_bloom_hashes_start_collisions) {
     free(hashes_bar);
 }
 
+/* the original hash: FNV-1a of the key, one pass per hash, offset basis + 31 * seed */
+static uint64_t __reference_fnv_1a(const char* key, int seed) {
+    uint64_t h = 14695981039346656037ULL + (31 * (uint64_t)seed);
+    for (size_t i = 0; i < strlen(key); ++i) {
+        h = (h ^ (unsigned char)key[i]) * 1099511628211ULL;
+    }
+    return h;
+}
+
+MU_TEST(test_bloom_hashes_match_reference) {
+    /* all the hashes are computed in one pass now; the values must not change
+       (exported filters depend on them): check counts across the 8-lane groups
+       and the stack limit, and keys of several lengths */
+    const char* keys[] = {"", "a", "foo", "gMPflVXtwGDXbIhP73TX", "a much longer key with spaces and \xff bytes"};
+    int errors = 0;
+    for (size_t k = 0; k < sizeof(keys) / sizeof(keys[0]); ++k) {
+        for (unsigned int n = 1; n <= 40; ++n) {
+            uint64_t* hashes = counting_bloom_calculate_hashes(&cb, keys[k], n);
+            for (unsigned int i = 0; i < n; ++i) {
+                errors += hashes[i] != __reference_fnv_1a(keys[k], (int)i);
+            }
+            free(hashes);
+        }
+    }
+    mu_assert_int_eq(0, errors);
+}
+
+MU_TEST(test_bloom_many_hashes) {
+    /* more hashes than fit on the stack: add / check / remove allocate the hashes */
+    CountingBloom c, alt;
+    counting_bloom_init(&c, 1000, 1e-10f);
+    counting_bloom_init(&alt, 1000, 1e-10f);
+    mu_check(c.number_hashes > 32);
+    int errors = 0;
+    for (int i = 0; i < 500; ++i) {
+        char key[16] = {0};
+        snprintf(key, sizeof(key), "%d", i);
+        errors += counting_bloom_add_string(&c, key) != COUNTING_BLOOM_SUCCESS;
+        uint64_t* h = counting_bloom_calculate_hashes(&alt, key, alt.number_hashes);
+        errors += counting_bloom_add_string_alt(&alt, h, alt.number_hashes) != COUNTING_BLOOM_SUCCESS;
+        free(h);
+    }
+    for (int i = 0; i < 500; ++i) {
+        char key[16] = {0};
+        snprintf(key, sizeof(key), "%d", i);
+        errors += counting_bloom_check_string(&c, key) != COUNTING_BLOOM_SUCCESS;
+        errors += counting_bloom_get_max_insertions(&c, key) < 1;
+    }
+    mu_assert_int_eq(0, errors);
+    mu_assert_int_eq(0, memcmp(c.bloom, alt.bloom, c.number_bits * sizeof(uint32_t)));  /* same counts either way */
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_remove_string(&c, "0"));
+    mu_assert_int_eq(499, c.elements_added);
+    counting_bloom_destroy(&c);
+    counting_bloom_destroy(&alt);
+}
+
 /*******************************************************************************
 *   Test set and check
 *******************************************************************************/
@@ -724,6 +780,67 @@ MU_TEST(test_bloom_export_write_failure) {
     mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_export(&cb, "/dev/full"));
 }
 
+MU_TEST(test_bloom_init_on_disk_file) {
+    /* the empty counts are written in blocks: the file must still be the export
+       size, with every count zero (479253 counts is not a whole number of blocks) */
+    char filepath[] = "./dist/test_bloom_init_on_disk_file.cbm";
+    CountingBloom bf;
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_init_on_disk(&bf, 50000, 0.01, filepath));
+    mu_assert_int_eq(479253, bf.number_bits);
+    uint64_t expected_size = counting_bloom_export_size(&bf);
+    counting_bloom_destroy(&bf);
+    mu_assert_int_eq(expected_size, fsize(filepath));
+    FILE* f = fopen(filepath, "rb");
+    uint32_t count, nonzero = 0;
+    for (uint64_t i = 0; i < 479253; ++i) {
+        mu_check(fread(&count, sizeof(count), 1, f) == 1);
+        nonzero += count != 0;
+    }
+    fclose(f);
+    mu_assert_int_eq(0, nonzero);
+    remove(filepath);
+}
+
+MU_TEST(test_bloom_on_disk_count_persists) {
+    /* the count is stored in the file's footer (through the mapping) as elements
+       are added and removed, and when the filter is cleared */
+    char filepath[] = "./dist/test_bloom_on_disk_count.cbm";
+    CountingBloom bf;
+    counting_bloom_init_on_disk(&bf, 50000, 0.01, filepath);
+    for (int i = 0; i < 1234; ++i) {
+        char key[10] = {0};
+        snprintf(key, sizeof(key), "%d", i);
+        counting_bloom_add_string(&bf, key);
+    }
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_remove_string(&bf, "0"));
+    counting_bloom_destroy(&bf);
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(1233, bf.elements_added);
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_check_string(&bf, "1233"));
+    counting_bloom_destroy(&bf);
+
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_import_on_disk(&bf, filepath));
+    counting_bloom_clear(&bf);
+    counting_bloom_destroy(&bf);
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_import(&bf, filepath));
+    mu_assert_int_eq(0, bf.elements_added);
+    mu_assert_int_eq(0, counting_bloom_count_set_bits(&bf));
+    counting_bloom_destroy(&bf);
+    remove(filepath);
+}
+
+MU_TEST(test_bloom_init_on_disk_write_failure) {
+    /* a failed write (here: a full device, Linux only) stops the zero-filling and fails */
+    FILE* full = fopen("/dev/full", "wb");
+    if (full == NULL) {
+        return;  /* no /dev/full on this platform */
+    }
+    fclose(full);
+    CountingBloom bf;
+    mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_init_on_disk(&bf, 50000, 0.01, "/dev/full"));
+    counting_bloom_destroy(&bf);
+}
+
 MU_TEST(test_bloom_import) {
     char filepath[] = "./dist/test_bloom_import.blm";
     for (int i = 0; i < 5000; ++i) {
@@ -982,6 +1099,8 @@ MU_TEST_SUITE(test_suite) {
     /* hashes */
     MU_RUN_TEST(test_bloom_hashes_values);
     MU_RUN_TEST(test_bloom_hashes_start_collisions);
+    MU_RUN_TEST(test_bloom_hashes_match_reference);
+    MU_RUN_TEST(test_bloom_many_hashes);
 
     /* set and contains */
     MU_RUN_TEST(test_bloom_set);
@@ -1022,6 +1141,9 @@ MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_bloom_export_on_disk);
     MU_RUN_TEST(test_bloom_export_on_disk_other_path);
     MU_RUN_TEST(test_bloom_export_write_failure);
+    MU_RUN_TEST(test_bloom_init_on_disk_file);
+    MU_RUN_TEST(test_bloom_init_on_disk_write_failure);
+    MU_RUN_TEST(test_bloom_on_disk_count_persists);
     MU_RUN_TEST(test_bloom_import);
     MU_RUN_TEST(test_bloom_import_fail);
     MU_RUN_TEST(test_bloom_import_on_disk);

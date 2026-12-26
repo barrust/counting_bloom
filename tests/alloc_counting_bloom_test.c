@@ -47,6 +47,12 @@ static void setup_empty(void* p) {
     c->ok = counting_bloom_init(&c->cb, 1000, 0.01) == COUNTING_BLOOM_SUCCESS;
 }
 
+/* more hashes than add / check / remove keep on the stack, so they allocate them */
+static void setup_many_hashes(void* p) {
+    cb_ctx* c = (cb_ctx*)p;
+    c->ok = counting_bloom_init(&c->cb, 1000, 1e-10f) == COUNTING_BLOOM_SUCCESS;
+}
+
 static void teardown(void* p) {
     cb_ctx* c = (cb_ctx*)p;
     if (c->ok)
@@ -132,7 +138,7 @@ MU_TEST(test_init) {
 
 MU_TEST(test_add_check_remove) {
     cb_ctx c;
-    mu_assert_alloc_sweep(setup_empty, op_add_check_remove, teardown, &c);
+    mu_assert_alloc_sweep(setup_many_hashes, op_add_check_remove, teardown, &c);
 }
 
 MU_TEST(test_file_import) {

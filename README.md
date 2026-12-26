@@ -48,6 +48,14 @@ counting_bloom_destroy(&cb);
 The library is C99 (it also builds as C17, C23 and C++) and uses POSIX (`mmap`) for
 the on-disk filters.
 
+## Development
+
+* `make test` builds the test suite and `make runtests` runs it (the tests use OpenSSL: link with `-lcrypto`)
+* `make sanitize` builds the tests with AddressSanitizer and UndefinedBehaviorSanitizer (then `make runtests`)
+* `make test-alloc` runs the allocation-failure tests: every allocation the library makes is made to fail in turn, under the sanitizers
+* `make check-headers` checks that the public header compiles on its own
+* `make bench` builds and runs the benchmarks in `./benchmarks`
+
 
 ## Backward Compatible Hash Function
 To use the older counting bloom filters (v1.0.3 or lower) that utilized the default hashing

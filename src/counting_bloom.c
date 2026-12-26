@@ -32,7 +32,8 @@ static const double LOG_TWO_SQUARED = 0.4804530139182;
 ***		PRIVATE FUNCTIONS
 *******************************************************************************/
 static uint64_t* __default_hash(int num_hashes, const char* str);
-static uint64_t __fnv_1a(const char* key, int seed);
+static void __default_hashes(const char* str, unsigned int num_hashes, uint64_t* out);
+static uint64_t* __hashes(const CountingBloom* cb, const char* str, uint64_t* buf, unsigned int buf_len);
 static void __reset(CountingBloom* cb);
 static int __calculate_optimal_hashes(CountingBloom* cb);
 static int __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk);
@@ -131,13 +132,19 @@ int counting_bloom_clear(CountingBloom* cb) {
     return COUNTING_BLOOM_SUCCESS;
 }
 
+/* hashes for most filters fit on the stack (1% false positives needs 7) */
+#define STACK_HASHES 32
+
 int counting_bloom_add_string(CountingBloom* cb, const char* str) {
-    uint64_t* hashes = counting_bloom_calculate_hashes(cb, str, cb->number_hashes);
+    uint64_t buf[STACK_HASHES];
+    uint64_t* hashes = __hashes(cb, str, buf, STACK_HASHES);
     if (hashes == NULL) {  // the hash function could not allocate the hashes
         return COUNTING_BLOOM_FAILURE;
     }
     int r = counting_bloom_add_string_alt(cb, hashes, cb->number_hashes);
-    free(hashes);
+    if (hashes != buf) {
+        free(hashes);
+    }
     return r;
 }
 
@@ -161,12 +168,15 @@ int counting_bloom_add_string_alt(CountingBloom* cb, const uint64_t* hashes, uns
 }
 
 int counting_bloom_check_string(const CountingBloom* cb, const char* str) {
-    uint64_t* hashes = counting_bloom_calculate_hashes(cb, str, cb->number_hashes);
+    uint64_t buf[STACK_HASHES];
+    uint64_t* hashes = __hashes(cb, str, buf, STACK_HASHES);
     if (hashes == NULL) {  // the hash function could not allocate the hashes
         return COUNTING_BLOOM_FAILURE;
     }
     int r = counting_bloom_check_string_alt(cb, hashes, cb->number_hashes);
-    free(hashes);
+    if (hashes != buf) {
+        free(hashes);
+    }
     return r;
 }
 
@@ -188,12 +198,15 @@ int counting_bloom_check_string_alt(const CountingBloom* cb, const uint64_t* has
 
 // a better way would be to calculate the hashes only once...
 int counting_bloom_get_max_insertions(const CountingBloom* cb, const char* str) {
-    uint64_t* hashes = counting_bloom_calculate_hashes(cb, str, cb->number_hashes);
+    uint64_t buf[STACK_HASHES];
+    uint64_t* hashes = __hashes(cb, str, buf, STACK_HASHES);
     if (hashes == NULL) {  // the hash function could not allocate the hashes
         return COUNTING_BLOOM_FAILURE;
     }
     int r = counting_bloom_get_max_insertions_alt(cb, hashes, cb->number_hashes);
-    free(hashes);
+    if (hashes != buf) {
+        free(hashes);
+    }
     return r;
 }
 
@@ -216,12 +229,15 @@ int counting_bloom_get_max_insertions_alt(const CountingBloom* cb, const uint64_
 }
 
 int counting_bloom_remove_string(CountingBloom* cb, const char* str) {
-    uint64_t* hashes = counting_bloom_calculate_hashes(cb, str, cb->number_hashes);
+    uint64_t buf[STACK_HASHES];
+    uint64_t* hashes = __hashes(cb, str, buf, STACK_HASHES);
     if (hashes == NULL) {  // the hash function could not allocate the hashes
         return COUNTING_BLOOM_FAILURE;
     }
     int r = counting_bloom_remove_string_alt(cb, hashes, cb->number_hashes);
-    free(hashes);
+    if (hashes != buf) {
+        free(hashes);
+    }
     return r;
 }
 
@@ -410,28 +426,57 @@ static void __reset(CountingBloom* cb) {
     memset(cb, 0, sizeof(*cb));
 }
 
+/*  FNV-1a (http://www.isthe.com/chongo/tech/comp/fnv/) of the string once
+    per hash, hash i starting from the offset basis + 31 * i. The values must
+    not change: exported filters (also used by pyprobables) depend on them.
+    All the hashes are computed in one pass over the string; independent
+    lanes also let the CPU overlap the multiplications. */
+#define FNV_OFFSET 14695981039346656037ULL
+#define FNV_PRIME  1099511628211ULL
+#define HASH_LANES 8
+static void __default_hashes(const char* str, unsigned int num_hashes, uint64_t* out) {
+    const unsigned char* s = (const unsigned char*)str;
+    size_t len = strlen(str);
+    unsigned int base;
+    for (base = 0; base < num_hashes; base += HASH_LANES) {
+        uint64_t h[HASH_LANES];
+        unsigned int j, n = (num_hashes - base < HASH_LANES) ? num_hashes - base : HASH_LANES;
+        size_t c;
+        for (j = 0; j < HASH_LANES; ++j) {
+            h[j] = FNV_OFFSET + 31 * (uint64_t)(base + j);
+        }
+        for (c = 0; c < len; ++c) {
+            for (j = 0; j < HASH_LANES; ++j) {  // a fixed count the compiler can unroll
+                h[j] = (h[j] ^ s[c]) * FNV_PRIME;
+            }
+        }
+        for (j = 0; j < n; ++j) {
+            out[base + j] = h[j];
+        }
+    }
+}
+
 /* NOTE: The caller will free the results */
 static uint64_t* __default_hash(int num_hashes, const char* str) {
-    uint64_t* results = (uint64_t*)calloc((size_t)num_hashes, sizeof(uint64_t));
+    uint64_t* results = (uint64_t*)calloc(num_hashes > 0 ? (size_t)num_hashes : 1, sizeof(uint64_t));
     if (results == NULL) {  // out of memory; the callers return a failure
         return NULL;
     }
-    int i;
-    for (i = 0; i < num_hashes; ++i) {
-        results[i] = __fnv_1a(str, i);
+    if (num_hashes > 0) {
+        __default_hashes(str, (unsigned int)num_hashes, results);
     }
     return results;
 }
 
-static uint64_t __fnv_1a(const char* key, int seed) {
-    // FNV-1a hash (http://www.isthe.com/chongo/tech/comp/fnv/)
-    size_t i, len = strlen(key);
-    uint64_t h = 14695981039346656037ULL + (31 * (uint64_t)seed); // FNV_OFFSET 64 bit with magic number seed
-    for (i = 0; i < len; ++i){
-            h = h ^ (unsigned char) key[i];
-            h = h * 1099511628211ULL; // FNV_PRIME 64 bit
+/*  The filter's hashes of `str`: the default hash goes into `buf` when it fits
+    (no allocation); otherwise an allocated array the caller frees (compare the
+    result with `buf`). NULL if that allocation fails. */
+static uint64_t* __hashes(const CountingBloom* cb, const char* str, uint64_t* buf, unsigned int buf_len) {
+    if (cb->hash_function == __default_hash && cb->number_hashes <= buf_len) {
+        __default_hashes(str, cb->number_hashes, buf);
+        return buf;
     }
-    return h;
+    return counting_bloom_calculate_hashes(cb, str, cb->number_hashes);
 }
 
 /* NOTE: this assumes that the file handler is open and ready to use;
@@ -440,11 +485,13 @@ static int __write_to_file(const CountingBloom* cb, FILE* fp, short on_disk) {
     if (on_disk == 0) {
         fwrite(cb->bloom, sizeof(uint32_t), cb->number_bits, fp);
     } else {
-        // will need to write out everything by hand
-        uint64_t i;
-        uint32_t q = 0;
-        for (i = 0; i < cb->number_bits; ++i) {
-            fwrite(&q, 1, sizeof(uint32_t), fp);
+        // an empty filter: write the zero counts in blocks (not one count at a time)
+        static const uint32_t zeros[16384] = {0};
+        uint64_t left = cb->number_bits;
+        while (left > 0 && !ferror(fp)) {
+            size_t n = left < 16384 ? (size_t)left : 16384;
+            fwrite(zeros, sizeof(uint32_t), n, fp);
+            left -= n;
         }
     }
     fwrite(&cb->estimated_elements, sizeof(uint64_t), 1, fp);
@@ -535,10 +582,12 @@ static void __get_additional_stats(const CountingBloom* cb, uint64_t* largest, u
     *largest_index = lar_idx;
 }
 
+/*  Store the count in the file's footer (after the counts and the estimated
+    elements). The footer is inside the mapping, so this is a memory write, not
+    a seek + write system call per add / remove. */
 static void __update_elements_added_on_disk(CountingBloom* cb) {
     if (cb->__is_on_disk == 1) {
-        int offset = sizeof(uint64_t) + sizeof(float);
-        fseek(cb->filepointer, offset * -1, SEEK_END);
-        fwrite(&cb->elements_added, 1, sizeof(uint64_t), cb->filepointer);
+        unsigned char* footer = (unsigned char*)cb->bloom + cb->number_bits * sizeof(uint32_t) + sizeof(uint64_t);
+        memcpy(footer, &cb->elements_added, sizeof(uint64_t));  // may be unaligned
     }
 }
