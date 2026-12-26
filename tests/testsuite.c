@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <stdlib.h>
 #include <math.h>
+#include <limits.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 
@@ -322,6 +323,22 @@ MU_TEST(test_bloom_get_max_insertions_missing) {
     }
 
     mu_assert_int_eq(0, errors);
+}
+
+MU_TEST(test_bloom_get_max_insertions_large_counts) {
+    /* counts above INT_MAX came back negative: a saturated count (UINT32_MAX)
+       as -1, the same as COUNTING_BLOOM_FAILURE; they are now INT_MAX ("at least") */
+    uint64_t* hashes = counting_bloom_calculate_hashes(&cb, "test", cb.number_hashes);
+    uint32_t counts[] = {5, (uint32_t)INT_MAX, (uint32_t)INT_MAX + 1, UINT32_MAX};
+    int expected[] = {5, INT_MAX, INT_MAX, INT_MAX};
+    for (int c = 0; c < 4; ++c) {
+        for (unsigned int i = 0; i < cb.number_hashes; ++i) {
+            cb.bloom[hashes[i] % cb.number_bits] = counts[c];
+        }
+        mu_assert_int_eq(expected[c], counting_bloom_get_max_insertions(&cb, "test"));
+        mu_assert_int_eq(expected[c], counting_bloom_get_max_insertions_alt(&cb, hashes, cb.number_hashes));
+    }
+    free(hashes);
 }
 
 MU_TEST(test_bloom_remove) {
@@ -1111,6 +1128,7 @@ MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_bloom_check_failure);
     MU_RUN_TEST(test_bloom_get_max_insertions);
     MU_RUN_TEST(test_bloom_get_max_insertions_missing);
+    MU_RUN_TEST(test_bloom_get_max_insertions_large_counts);
     MU_RUN_TEST(test_bloom_remove);
     MU_RUN_TEST(test_bloom_remove_fail);
     MU_RUN_TEST(test_bloom_remove_on_disk_with_failures);
