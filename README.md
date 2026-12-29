@@ -1,8 +1,8 @@
 # Counting Bloom
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![GitHub release](https://img.shields.io/github/v/release/barrust/counting_bloom.svg)](https://github.com/barrust/counting_bloom/releases)
-[![Build Status](https://github.com/barrust/counting_bloom/workflows/C/C++%20CI/badge.svg?branch=master)](https://github.com/barrust/counting_bloom/actions)
-[![codecov](https://codecov.io/gh/barrust/counting_bloom/branch/master/graph/badge.svg)](https://codecov.io/gh/barrust/counting_bloom)
+[![C/C++ CI](https://github.com/barrust/counting_bloom/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/barrust/counting_bloom/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/barrust/counting_bloom/branch/main/graph/badge.svg)](https://codecov.io/gh/barrust/counting_bloom)
 
 Counting Bloom Filter implementation written in **C**
 
