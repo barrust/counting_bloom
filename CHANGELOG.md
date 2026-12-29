@@ -12,6 +12,7 @@
 * Fix: `counting_bloom_export()` of an on-disk filter to another path wrote nothing; it now writes the filter, and reports a failed write instead of success
 * Fix: `counting_bloom_export_size()` was 8 bytes short; it now matches the exported file
 * Fix: `counting_bloom_clear()` never finished on a filter with more than `UINT32_MAX` counts
+* Fix: `counting_bloom_get_max_insertions()` returned counts above `INT_MAX` as negative numbers, and a saturated count as -1 (the same as `COUNTING_BLOOM_FAILURE`); they are now returned as `INT_MAX`
 * Fix: `COUNTING_BLOOMFILTER_VERSION` (and the major / minor / revision macros) still said 1.0.3; they now say 1.1.0
 * The header now includes what it uses (`<stdio.h>`) and no longer silences `-Wdeprecated-declarations` on macOS for code that includes it
 * Tests: allocation-failure tests (`make test-alloc`) and a header check (`make check-headers`), shared with bloom, set and hashmap
