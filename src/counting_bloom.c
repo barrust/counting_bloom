@@ -318,7 +318,7 @@ int counting_bloom_export(const CountingBloom* cb, const char* filepath) {
 int counting_bloom_import_alt(CountingBloom* cb, const char* filepath, CountBloomHashFunction hash_function) {
     __reset(cb);  // a failed import leaves a filter that counting_bloom_destroy can take
     FILE* fp;
-    fp = fopen(filepath, "r+b");
+    fp = fopen(filepath, "rb");  // only read: read-only files can be imported
     if (fp == NULL) {
         fprintf(stderr, "Can't open file %s!\n", filepath);
         return COUNTING_BLOOM_FAILURE;

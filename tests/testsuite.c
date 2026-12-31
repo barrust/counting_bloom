@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <unistd.h>
 
 #include <openssl/evp.h>
 #include <openssl/md5.h>
@@ -896,6 +897,26 @@ MU_TEST(test_bloom_import_fail) {
     mu_assert_int_eq(COUNTING_BLOOM_FAILURE, counting_bloom_import(&bf, filepath));
 }
 
+MU_TEST(test_bloom_import_read_only) {
+    /* importing only reads the file, so a read-only file imports (it was also opened for writing, and failed) */
+    if (geteuid() == 0) {
+        printf("\nskipping test_bloom_import_read_only: root can open read-only files for writing\n");
+        return;
+    }
+    char filepath[] = "./dist/test_bloom_import_read_only.blm";
+    counting_bloom_add_string(&cb, "test");
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_export(&cb, filepath));
+    chmod(filepath, S_IRUSR);
+
+    CountingBloom bf;
+    int res = counting_bloom_import(&bf, filepath);
+    chmod(filepath, S_IRUSR | S_IWUSR);
+    remove(filepath);
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, res);
+    mu_assert_int_eq(COUNTING_BLOOM_SUCCESS, counting_bloom_check_string(&bf, "test"));
+    counting_bloom_destroy(&bf);
+}
+
 MU_TEST(test_bloom_import_on_disk) {
     char filepath[] = "./dist/test_bloom_import.blm";
     for (int i = 0; i < 5000; ++i) {
@@ -1164,6 +1185,7 @@ MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_bloom_on_disk_count_persists);
     MU_RUN_TEST(test_bloom_import);
     MU_RUN_TEST(test_bloom_import_fail);
+    MU_RUN_TEST(test_bloom_import_read_only);
     MU_RUN_TEST(test_bloom_import_on_disk);
     MU_RUN_TEST(test_bloom_import_on_disk_fail);
     MU_RUN_TEST(test_bloom_import_truncated_file);

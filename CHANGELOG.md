@@ -14,6 +14,7 @@
 * Fix: `counting_bloom_clear()` never finished on a filter with more than `UINT32_MAX` counts
 * Fix: `counting_bloom_get_max_insertions()` returned counts above `INT_MAX` as negative numbers, and a saturated count as -1 (the same as `COUNTING_BLOOM_FAILURE`); they are now returned as `INT_MAX`
 * Fix: `COUNTING_BLOOMFILTER_VERSION` (and the major / minor / revision macros) still said 1.0.3; they now say 1.1.0
+* Fix: `counting_bloom_import()` opened the file for writing as well as reading, so a read-only file could not be imported (importing on disk still needs write access, since changes are written to the file)
 * The header now includes what it uses (`<stdio.h>`) and no longer silences `-Wdeprecated-declarations` on macOS for code that includes it
 * Tests: allocation-failure tests (`make test-alloc`) and a header check (`make check-headers`), shared with bloom, set and hashmap
 * Builds as C99 (`-std=c99`); `counting_bloom.c` asks for POSIX (`_POSIX_C_SOURCE`) itself, so it compiles with `-std=c99` on Linux too
