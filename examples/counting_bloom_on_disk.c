@@ -43,7 +43,10 @@ uint64_t* sha256_hash(int num_hashes, const char *str) {
 		unsigned int md_len = 0;
 		EVP_DigestFinal_ex(mdctx, digest, &md_len);
 		EVP_MD_CTX_free(mdctx);
-		results[i] = (uint64_t) *(uint64_t *)digest;
+		// the first 8 bytes, read little-endian so the hash is the same on every platform
+		for (int b = 7; b >= 0; --b) {
+			results[i] = (results[i] << 8) | digest[b];
+		}
 	}
 	free(tmp_str);
 	return results;
